@@ -78,6 +78,69 @@ function bildir(metin, hata = false) {
   setTimeout(() => t.remove(), hata ? 4500 : 2200)
 }
 const kaydedildi = (metin) => bildir('✓ ' + metin)
+
+// ---- telefon bildirimi (web push, 28.11) ----
+// iPhone'da yalnızca ana ekrana eklenmiş uygulamada (iOS 16.4+) çalışır; izin bir kez, düğmeye basınca istenir.
+// Abonelik Supabase'e yazılır (push_abone); bildirimleri sunucu gönderir (Pipeline kapalı olsa da). SQL: app/supabase/web-push.sql
+const iosMu = /iPhone|iPad|iPod/.test(navigator.userAgent)
+const anaEkrandaMi = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true
+const pushDestekli = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !!window.AP_AYAR?.vapid
+D.push = { durum: 'bilinmiyor' } // yok | anaekran | kapali | reddedildi | acik | hata
+function b64Uint8(b64) {
+  const s = atob((b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'))
+  return Uint8Array.from(s, (c) => c.charCodeAt(0))
+}
+async function pushHazirla() {
+  if (!pushDestekli()) { D.push = { durum: iosMu && !anaEkrandaMi() ? 'anaekran' : 'yok' }; return }
+  try {
+    const reg = await navigator.serviceWorker.register('sw.js')
+    const sub = await reg.pushManager.getSubscription()
+    if (Notification.permission === 'denied') D.push = { durum: 'reddedildi' }
+    else if (sub) {
+      D.push = { durum: 'acik' }
+      // aynı abonelik sunucuda da olsun (kişi değiştiyse ya da tablo sonradan kurulduysa)
+      const j = sub.toJSON()
+      sb.rpc('push_abone', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_cihaz: navigator.userAgent }).then(() => {}, () => {})
+    } else D.push = { durum: 'kapali' }
+  } catch (e) { D.push = { durum: 'hata', hata: e.message } }
+}
+async function pushAc() {
+  if (!pushDestekli()) return bildir(iosMu && !anaEkrandaMi() ? "Önce Safari'de Paylaş → Ana Ekrana Ekle, sonra ana ekrandaki Animasal'dan aç." : 'Bu tarayıcı telefon bildirimini desteklemiyor.', true)
+  const izin = await Notification.requestPermission()
+  if (izin !== 'granted') { D.push = { durum: izin === 'denied' ? 'reddedildi' : 'kapali' }; ciz(true); return bildir('Bildirim izni verilmedi.', true) }
+  const reg = await navigator.serviceWorker.register('sw.js')
+  await navigator.serviceWorker.ready
+  const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64Uint8(window.AP_AYAR.vapid) }))
+  const j = sub.toJSON()
+  const r = await sb.rpc('push_abone', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_cihaz: navigator.userAgent })
+  if (r.error) { D.push = { durum: 'hata', hata: r.error.message }; ciz(true); return bildir(/Could not find/.test(r.error.message) ? 'Sunucuda bildirim kurulumu eksik (web-push.sql çalıştırılmalı).' : 'Kaydedilemedi: ' + r.error.message, true) }
+  D.push = { durum: 'acik' }
+  ciz(true)
+  kaydedildi('Telefon bildirimleri açık')
+  sb.rpc('push_dene').then(() => {}, () => {})
+}
+async function pushKapat() {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration()
+    const sub = reg && (await reg.pushManager.getSubscription())
+    if (sub) { await sb.rpc('push_iptal', { p_endpoint: sub.endpoint }); await sub.unsubscribe() }
+  } catch {}
+  D.push = { durum: 'kapali' }
+  ciz(true)
+  kaydedildi('Bu telefonda bildirimler kapandı')
+}
+function pushKarti() {
+  const p = D.push.durum
+  if (p === 'bilinmiyor' || p === 'yok') return ''
+  if (p === 'acik') return `<section class="kart push-kart acik"><div class="push-satir"><span>🔔 <b>Telefon bildirimleri açık</b><br><span class="kucuk soluk">Planlar geldiğinde, revizede, acil işte ve yönetim mesajında bu telefona haber gelir.</span></span>
+    <span class="push-dugmeler"><button class="kucuk-btn" data-is="pushDene">Deneme gönder</button><button class="kucuk-btn" data-is="pushKapat">Kapat</button></span></div></section>`
+  const metin = p === 'anaekran' ? "Bildirim almak için Safari'de <b>Paylaş → Ana Ekrana Ekle</b> de, sonra ana ekrandaki <b>Animasal</b>'dan aç ve buradan bildirimleri aç."
+    : p === 'reddedildi' ? 'Bildirim izni kapalı. iPhone: <b>Ayarlar → Bildirimler → Animasal</b>, izin ver, sonra buraya dön.'
+    : p === 'hata' ? 'Bildirimler açılamadı: ' + esc(D.push.hata || '')
+    : 'Planlar geldiğinde, revizede ve acil işte telefonuna haber gelsin.'
+  return `<section class="kart push-kart"><div class="push-satir"><span>🔔 <b>Telefon bildirimleri kapalı</b><br><span class="kucuk soluk">${metin}</span></span>
+    ${p === 'kapali' || p === 'hata' ? '<span class="push-dugmeler"><button class="btn ana" data-is="pushAc">Bildirimleri aç</button></span>' : ''}</div></section>`
+}
 const kisiAd = (id) => (id ? D.kisiMap.get(id)?.ad || 'Bilinmeyen kişi' : '—')
 const bolumKisa = (no) => (no == null ? '' : 'BLM_' + String(no).padStart(2, '0'))
 const projeBolum = (p, no) => `${p?.ad || ''}${no == null ? '' : ' ' + bolumKisa(no)}`
@@ -178,6 +241,7 @@ async function basla() {
   if (!D.ben) return girisEkrani('Hesabın ekipte bağlı değil ya da pasif.', true)
   const gecerli = ['pano', 'isler', 'pp', 'mesaj', 'nobet', 'teslim', 'benim']
   if (!D.ben.yonetim || !gecerli.includes(D.sekme)) D.sekme = D.ben.yonetim ? 'pano' : 'benim'
+  await pushHazirla()
   await tazele(true)
   setInterval(() => { if (document.visibilityState === 'visible' && !D.mesgul) tazele() }, 30e3)
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tazele() })
@@ -328,7 +392,7 @@ function ciz(zorla = false) {
       ${sekmeler.length ? `<div class="dis"><nav class="sekmeler" role="tablist">${sekmeler.map(([k, ad, n]) => `<button class="sekme" role="tab" aria-selected="${D.sekme === k}" data-is="sekme" data-k="${k}">${ad}${n ? `<span class="rozet">${n}</span>` : ''}</button>`).join('')}</nav></div>` : ''}
       ${serit}
     </header>
-    <main class="dis">${icerik()}</main>`
+    <main class="dis">${D.sekme === 'benim' || D.sekme === 'pano' ? pushKarti() : ''}${icerik()}</main>`
   window.scrollTo(0, kaydir)
 }
 const taslak = (k, varsayilan = '') => D.taslak[k] ?? varsayilan
@@ -711,6 +775,9 @@ const ISLER = {
   }),
   googleGiris: () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } }),
   cikis: async () => { await sb.auth.signOut(); location.reload() },
+  pushAc: () => pushAc().catch((e) => { D.push = { durum: 'hata', hata: e.message }; ciz(true); bildir('Bildirimler açılamadı: ' + e.message, true) }),
+  pushKapat: () => pushKapat(),
+  pushDene: async () => { const r = await sb.rpc('push_dene'); if (r.error) return bildir(hataYazi(r.error.message), true); bildir(r.data ? 'Deneme bildirimi gönderildi; birkaç saniye içinde gelmeli.' : 'Bu hesapta kayıtlı telefon yok; Bildirimleri aç.', !r.data) },
   tema: () => {
     const sira = ['', 'light', 'dark']
     const yeni = sira[(sira.indexOf(al('wp-tema') || '') + 1) % 3]

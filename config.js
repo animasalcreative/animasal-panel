@@ -1,1 +1,1 @@
-window.AP_AYAR = {"url":"https://ulifsnfnfypeozjzgjbt.supabase.co","anahtar":"sb_publishable_JxrEFgb-ESns40wmrnZlGA_6sa2hH7Q"}
+window.AP_AYAR = {"url":"https://ulifsnfnfypeozjzgjbt.supabase.co","anahtar":"sb_publishable_JxrEFgb-ESns40wmrnZlGA_6sa2hH7Q","vapid":"BNNC2BQLtUB4dMKlBbDQk2_49LV86cqV38ayHMTBp_obXfesmfXVTI2YcxMuH3nWIYoWUeRXF5dzIhC84w9U07g"}

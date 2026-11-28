@@ -175,3 +175,9 @@ label.kutu input{width:20px;height:20px}
 /* kişi renkleri (Pipeline'daki "renkli etiket" gibi: renk noktası + hafif renkli zemin) */
 .kisi-et{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;background:color-mix(in srgb,var(--kr) 18%,transparent);color:var(--yazi);font-weight:500;white-space:nowrap}
 .kisi-et::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--kr);flex:none}
+
+/* 28.11 telefon bildirimleri (web push) */
+.push-kart { border-left: 4px solid var(--eks); }
+.push-kart.acik { border-left-color: var(--ok); }
+.push-satir { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.push-dugmeler { display: flex; gap: 6px; flex-wrap: wrap; }
