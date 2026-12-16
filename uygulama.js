@@ -310,17 +310,34 @@ async function panoYukle() {
   D.acilPlanlar = acil.filter((r) => !BITMIS.includes(r.veri.durum) && projeBul(r.proje_id)).sort(noSirasi)
 }
 
+// 17.12: bölümlerin plan sayıları (seçimde gösterilir; ilk açılışta planı olan son bölüm seçilir)
+async function bolumSayilari(pid) {
+  const l = await sec(sb.from('planlar').select('bolum_no').eq('proje_id', pid))
+  const m = new Map()
+  for (const r of l) m.set(String(r.bolum_no ?? ''), (m.get(String(r.bolum_no ?? '')) || 0) + 1)
+  D.bolumSayi = { pid, m }
+  return m
+}
+async function bolumSec(p, mevcut) {
+  const bolumler = Array.isArray(p.bolumler) ? p.bolumler : null
+  if (!bolumler) return ''
+  const m = await bolumSayilari(p.id)
+  if (bolumler.some((b) => String(b.no) === String(mevcut))) return String(mevcut)
+  const dolu = (b) => (m.get(String(b.no)) || 0) > 0
+  const acik = bolumler.filter((b) => b.durum !== 'teslim')
+  const sec_ = [...acik].reverse().find(dolu) || [...bolumler].reverse().find(dolu) || acik[acik.length - 1] || bolumler[bolumler.length - 1] || {}
+  return String(sec_.no ?? '')
+}
+// Bölümler yan yana düğmeler (teslim edilenler soluk, ✓); yer: 'is' (İşler) | 'pp' (Post prod)
+const bolumDugmeleri = (bolumler, secili, yer) => `<div class="bolum-dugmeler" role="tablist" aria-label="Bölüm">${bolumler.map((b) => {
+  const n = D.bolumSayi?.m?.get(String(b.no)) || 0
+  return `<button class="sekme bolum-dugme ${b.durum === 'teslim' ? 'teslim' : ''}" role="tab" aria-selected="${String(b.no) === String(secili)}" data-is="bolumSec" data-yer="${yer}" data-k="${b.no}" title="${esc(bolumKisa(b.no) + (b.ad ? ' · ' + b.ad : '') + (b.durum === 'teslim' ? ' · teslim edildi' : ''))}">${b.durum === 'teslim' ? '✓ ' : ''}${bolumKisa(b.no)}${b.ad ? ' · ' + esc(b.ad) : ''} <span class="soluk">${n || '—'}</span></button>` }).join('')}</div>`
+
 async function islerYukle() {
   if (!D.projeler.some((p) => p.id === D.isP)) D.isP = D.projeler[0]?.id || null
   const p = projeBul(D.isP)
   if (!p) { D.planlar = []; return }
-  const bolumler = Array.isArray(p.bolumler) ? p.bolumler : null
-  if (bolumler) {
-    if (!bolumler.some((b) => String(b.no) === String(D.isB))) {
-      const acik = bolumler.filter((b) => b.durum !== 'teslim')
-      D.isB = String((acik[acik.length - 1] || bolumler[bolumler.length - 1] || {}).no ?? '')
-    }
-  } else D.isB = ''
+  D.isB = await bolumSec(p, D.isB)
   let q = sb.from('planlar').select('id,proje_id,bolum_no,veri').eq('proje_id', p.id)
   q = D.isB === '' ? q.is('bolum_no', null) : q.eq('bolum_no', Number(D.isB))
   D.planlar = (await sec(q)).sort(noSirasi)
@@ -353,17 +370,11 @@ async function ppYukle() {
 async function ppPlanYukle() {
   if (!D.projeler.some((p) => p.id === D.isP)) D.isP = D.projeler[0]?.id || null
   const p = projeBul(D.isP)
-  if (!p) { D.isPlanlar = []; return }
-  const bolumler = Array.isArray(p.bolumler) ? p.bolumler : null
-  if (bolumler) {
-    if (!bolumler.some((b) => String(b.no) === String(D.ppB))) {
-      const acik = bolumler.filter((b) => b.durum !== 'teslim')
-      D.ppB = String((acik[acik.length - 1] || bolumler[bolumler.length - 1] || {}).no ?? '')
-    }
-  } else D.ppB = ''
+  if (!p) { D.ppPlanlar = []; return }
+  D.ppB = await bolumSec(p, D.ppB)
   let q = sb.from('planlar').select('id,proje_id,bolum_no,veri').eq('proje_id', p.id)
   q = D.ppB === '' ? q.is('bolum_no', null) : q.eq('bolum_no', Number(D.ppB))
-  D.isPlanlar = (await sec(q)).sort(noSirasi)
+  D.ppPlanlar = (await sec(q)).sort(noSirasi)
 }
 
 async function mesajYukle() {
@@ -394,7 +405,7 @@ function ciz(zorla = false) {
   if (!D.ben) return
   if (!zorla && odakta()) return
   const sekmeler = D.ben.yonetim
-    ? [['pano', 'Pano'], ['benim', 'Görevlerim', D.gorevSayi], ['isler', 'İşler'], ['pp', 'Post prod', D.ppSayi], ['mesaj', 'Mesajlar'], ['nobet', 'Nöbet'], ['teslim', 'Teslim']]
+    ? [['pano', 'Pano'], ['benim', 'Görevlerim', D.gorevSayi], ['pp', 'Post prod', D.ppSayi], ['mesaj', 'Mesajlar'], ['nobet', 'Nöbet'], ['teslim', 'Teslim']]
     : []
   // Yönetimde en üstte her sekmede duran bildirim şeridi (dokununca ilgili sekme açılır)
   let serit = ''
@@ -417,7 +428,7 @@ function ciz(zorla = false) {
     <header class="ust"><div class="dis">
       <img class="logo" src="ikon-192.png" alt="">
       <div class="marka">Animasal<small>${esc(D.ben.ad || '')} · ${esc(ROL_YAZI[D.ben.rol] || D.ben.rol || '')}</small></div>
-      ${D.ben.yonetim && D.projeler.length ? `<select class="ust-proje" data-degis="ustProje" aria-label="Proje" title="İşler ve Post prod sekmeleri bu projeyi gösterir">${D.projeler.map((x) => { const n = D.ppIstek ? D.ppIstek.filter((i) => i.proje_id === x.id && i.durum === 'ortak').length + D.ppMesaj.filter((m) => m.proje_id === x.id && m.taraf === 'musteri' && !m.okundu_animasal).length : 0; return `<option value="${esc(x.id)}" ${x.id === D.isP ? 'selected' : ''}>${esc(x.ad)}${x.acil ? ' · ACİL' : ''}${n ? ` · ${n} bekliyor` : ''}</option>` }).join('')}</select>` : ''}
+      ${D.ben.yonetim && D.projeler.length ? `<select class="ust-proje ${D.sekme === 'isler' ? 'secili' : ''}" data-degis="ustProje" aria-label="Proje" title="İşler ve Post prod sekmeleri bu projeyi gösterir">${D.projeler.map((x) => { const n = D.ppIstek ? D.ppIstek.filter((i) => i.proje_id === x.id && i.durum === 'ortak').length + D.ppMesaj.filter((m) => m.proje_id === x.id && m.taraf === 'musteri' && !m.okundu_animasal).length : 0; return `<option value="${esc(x.id)}" ${x.id === D.isP && !(D.sekme === 'isler' && D.form === 'proje') ? 'selected' : ''}>${esc(x.ad)}${x.acil ? ' · ACİL' : ''}${n ? ` · ${n} bekliyor` : ''}</option>` }).join('')}<option value="__yeni" ${D.sekme === 'isler' && D.form === 'proje' ? 'selected' : ''}>+ Yeni proje…</option></select>` : ''}
       <div class="sag">
         <button class="kucuk-btn" data-is="tema" title="${esc(TEMA_YAZI[al('wp-tema') || ''])}" aria-label="${esc(TEMA_YAZI[al('wp-tema') || ''])}">◐</button>
         <button class="kucuk-btn" data-is="cikis">Çıkış</button>
@@ -572,9 +583,8 @@ function islerEkrani() {
     ${p && bolumler ? `<button class="btn" data-is="yeniForm" data-k="bolum">+ Yeni bölüm (${bolumKisa((bolumler[bolumler.length - 1]?.no || 0) + 1)})</button>` : ''}</div>`
   if (D.form === 'proje') return yeniDugmeler + yeniProjeFormu()
   if (D.form === 'bolum' && p && bolumler) return yeniDugmeler + yeniBolumFormu(p)
-  let h = yeniDugmeler + `<section class="kart"><div class="iki">
-      ${bolumler ? `<label class="alan"><span>Bölüm</span><select data-degis="isBolum">${bolumler.map((b) => `<option value="${b.no}" ${String(b.no) === String(D.isB) ? 'selected' : ''}>${bolumKisa(b.no)}${b.durum === 'teslim' ? ' · teslim edildi' : ''}</option>`).join('')}</select></label>` : '<div></div>'}
-    </div>
+  let h = yeniDugmeler + `<section class="kart">
+      ${bolumler ? bolumDugmeleri(bolumler, D.isB, 'is') : ''}
     <div class="satir">${[['acik', 'Bitmemiş'], ['acil', 'Acil'], ['hepsi', 'Hepsi']].map(([k, ad]) => `<button class="sekme" aria-selected="${D.isSuz === k}" data-is="isSuz" data-k="${k}">${ad}</button>`).join('')}</div>
     ${p ? `<p class="kucuk soluk" style="margin:8px 0 0">Teslim: ${tarihYaz((bolumler ? bolumler.find((b) => String(b.no) === String(D.isB))?.teslim : null) || p.teslim || p.genelTeslim)}</p>` : ''}
   </section>`
@@ -661,13 +671,13 @@ function ppPlanlarKart() {
   const p = projeBul(D.isP)
   const bolumler = Array.isArray(p?.bolumler) ? p.bolumler : null
   let h = `<section class="kart"><h2>Planlar · post prod'un gördüğü</h2>
-    ${bolumler ? `<label class="alan"><span>Bölüm</span><select data-degis="ppPlanBolum">${bolumler.map((b) => `<option value="${b.no}" ${String(b.no) === String(D.ppB) ? 'selected' : ''}>${bolumKisa(b.no)}${b.ad ? ' · ' + esc(b.ad) : ''}${b.durum === 'teslim' ? ' · teslim edildi' : ''}</option>`).join('')}</select></label>` : ''}`
+    ${bolumler ? bolumDugmeleri(bolumler, D.ppB, 'pp') : ''}`
   if (!p) return h + '<div class="bos">Açık proje yok.</div></section>'
-  if (!D.isPlanlar) return h + '<div class="bos">Yükleniyor…</div></section>'
-  const idler = new Set(D.isPlanlar.map((r) => r.id))
+  if (!D.ppPlanlar) return h + '<div class="bos">Yükleniyor…</div></section>'
+  const idler = new Set(D.ppPlanlar.map((r) => r.id))
   const ekler = new Map()
-  for (const r of D.isPlanlar) { const a = r.veri.anaPlan?.id; if (a && idler.has(a)) ekler.set(a, [...(ekler.get(a) || []), r]) }
-  const hepsi = D.isPlanlar.filter((r) => !(r.veri.anaPlan?.id && idler.has(r.veri.anaPlan.id))).map((r) => ({ r, s: ppDurumu(r.veri) }))
+  for (const r of D.ppPlanlar) { const a = r.veri.anaPlan?.id; if (a && idler.has(a)) ekler.set(a, [...(ekler.get(a) || []), r]) }
+  const hepsi = D.ppPlanlar.filter((r) => !(r.veri.anaPlan?.id && idler.has(r.veri.anaPlan.id))).map((r) => ({ r, s: ppDurumu(r.veri) }))
   const say = Object.fromEntries(PP_SUZ.map(([k]) => [k, hepsi.filter((x) => ppSuzUyar(x.s, k)).length]))
   h += `<div class="satir" style="flex-wrap:wrap;gap:6px;margin-top:8px">${PP_SUZ.filter(([k]) => k === 'hepsi' || say[k]).map(([k, ad]) => `<button class="sekme" aria-selected="${D.ppSuz === k}" data-is="ppSuz" data-k="${k}">${ad} <span class="soluk">${say[k]}</span></button>`).join('')}</div>
     <p class="kucuk soluk" style="margin:6px 0 0">Durumlar post prod sayfasındakiyle aynı. Buradan değişiklik yapılmaz; planı değiştirmek için İşler sekmesi.</p></section>`
@@ -965,6 +975,10 @@ const ISLER = {
     await ppYukle(); ciz(true)
     const s = $('#sohbet'); if (s) s.scrollTop = s.scrollHeight
   }),
+  bolumSec: (el) => {
+    if (el.dataset.yer === 'pp') DEGISIM.ppPlanBolum({ value: el.dataset.k })
+    else DEGISIM.isBolum({ value: el.dataset.k })
+  },
   ppSuz: (el) => { D.ppSuz = el.dataset.k; sakla('wp-pp-suz', D.ppSuz); ciz(true) },
   ppKapat: () => islem(async () => { D.ppSohbet = null; D.ppHedef = null; await ppYukle(); ciz(true) }),
   ppGonder: () => islem(async () => {
@@ -1020,6 +1034,8 @@ const ISLER = {
 
 const DEGISIM = {
   ustProje: async (el) => {
+    if (el.value === '__yeni') { D.sekme = 'isler'; sakla('wp-sekme', 'isler'); ISLER.yeniForm({ dataset: { k: 'proje' } }); return }
+    if (D.sekme !== 'pp') { D.sekme = 'isler'; sakla('wp-sekme', 'isler') }
     D.isP = el.value; D.isB = null; D.ppB = null; D.planlar = null; D.ppPlanlar = null; D.form = null
     sakla('wp-is-proje', D.isP); ciz(true)
     await islem(async () => { if (D.sekme === 'isler') await islerYukle(); else if (D.sekme === 'pp') await ppYukle(); sakla('wp-is-bolum', D.isB); ciz(true) })
@@ -1037,8 +1053,8 @@ const DEGISIM = {
     if (r?.veri.durum === 'calisiliyor' && !confirm(`Bu planda şu an ${kisiAd(r.veri.sorumlular?.[0])} çalışıyor olabilir. Yine de ${kisiAd(el.value)} kişisine verilsin mi?`)) { ciz(true); return }
     await planDegistir(el, { sorumlu: el.value }, `Plan ${kisiAd(el.value)} kişisine verildi`)
   }),
-  ppPlanProje: async (el) => { D.isP = el.value; D.ppB = null; sakla('wp-pp-proje', D.isP); D.isPlanlar = null; ciz(true); await islem(async () => { await ppPlanYukle(); sakla('wp-pp-bolum', D.ppB); ciz(true) }) },
-  ppPlanBolum: async (el) => { D.ppB = el.value; sakla('wp-pp-bolum', D.ppB); D.isPlanlar = null; ciz(true); await islem(async () => { await ppPlanYukle(); ciz(true) }) },
+  ppPlanProje: async (el) => { D.isP = el.value; D.ppB = null; sakla('wp-pp-proje', D.isP); D.ppPlanlar = null; ciz(true); await islem(async () => { await ppPlanYukle(); sakla('wp-pp-bolum', D.ppB); ciz(true) }) },
+  ppPlanBolum: async (el) => { D.ppB = el.value; sakla('wp-pp-bolum', D.ppB); D.ppPlanlar = null; ciz(true); await islem(async () => { await ppPlanYukle(); ciz(true) }) },
   ppProje: (el) => { if (el.value) ISLER.ppAc({ dataset: { pid: el.value, no: '', plan: '' } }) },
   kanal: (el) => islem(async () => { D.kanal = el.value; sakla('wp-kanal', D.kanal); D.kanalMesaj = null; ciz(true); await mesajYukle(); ciz(true); const s = $('#kanalMesajlar'); if (s) s.scrollTop = s.scrollHeight }),
   nbYetki: (el) => { if (el.checked) D.nbYetki.add(el.value); else D.nbYetki.delete(el.value) },

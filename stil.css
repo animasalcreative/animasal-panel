@@ -35,6 +35,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .marka{font:800 16px/1.2 var(--f-baslik);color:var(--marka)}
 .marka small{display:block;font:500 11px var(--f-govde);letter-spacing:.1em;text-transform:uppercase;color:var(--soluk)}
 .ust-proje{min-width:0;flex:1 1 auto;font:700 14px var(--f-baslik);padding:7px 28px 7px 10px;border-radius:10px;border:1px solid var(--cizgi);background:var(--yuzey2);color:var(--yazi);text-overflow:ellipsis}
+.ust-proje.secili{border-color:var(--vurgu);box-shadow:0 0 0 2px var(--vurgu-acik)}
+.bolum-dugmeler{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.bolum-dugme.teslim{opacity:.55}
+.bolum-dugme.teslim[aria-selected="true"]{opacity:.85}
 .ust .sag{margin-left:auto;display:flex;gap:6px;align-items:center}
 .kucuk-btn{border:1px solid var(--cizgi);background:var(--yuzey2);border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600}
 .sekmeler{display:flex;gap:4px;overflow-x:auto;padding-block:0 8px;scrollbar-width:none}
