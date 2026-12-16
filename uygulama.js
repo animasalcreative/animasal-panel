@@ -649,22 +649,19 @@ function ppCevrimiciKart() {
     const k = (p?.postProd?.kisiler || []).find((y) => y.eposta === x.eposta)?.ad || x.eposta
     return x.kim ? `${x.kim} · ${k}` : k
   }
-  const l = D.ppCc.filter((x) => projeBul(x.proje_id)).map((x) => ({ ...x, simdi: Date.now() - Date.parse(x.son) < 90e3 }))
+  const l = D.ppCc.filter((x) => x.proje_id === D.ppP).map((x) => ({ ...x, simdi: Date.now() - Date.parse(x.son) < 90e3 }))
   const simdi = l.filter((x) => x.simdi)
   const son = l.filter((x) => !x.simdi).slice(0, 4)
   return `<section class="kart"><h2>Post prod sayfasında kim var</h2>
-    ${simdi.length ? simdi.map((x) => `<p style="margin:4px 0"><span class="nokta"></span><b>${esc(kisiAdiPP(x))}</b> · ${esc(projeBul(x.proje_id)?.ad || '')} <span class="kucuk soluk">· sayfada ${sureYaz(Date.now() - Date.parse(x.ilk || x.son))}</span></p>`).join('') : '<p class="kucuk soluk" style="margin:4px 0">Şu an sayfada kimse yok.</p>'}
-    ${son.length ? `<div class="ayir"></div>${son.map((x) => `<p class="kucuk" style="margin:3px 0"><span class="nokta gri"></span>${esc(kisiAdiPP(x))} · ${esc(projeBul(x.proje_id)?.ad || '')} <span class="soluk">· son görülme ${tarihYaz(x.son)}</span></p>`).join('')}` : ''}
+    ${simdi.length ? simdi.map((x) => `<p style="margin:4px 0"><span class="nokta"></span><b>${esc(kisiAdiPP(x))}</b> <span class="kucuk soluk">· sayfada ${sureYaz(Date.now() - Date.parse(x.ilk || x.son))}</span></p>`).join('') : '<p class="kucuk soluk" style="margin:4px 0">Şu an sayfada kimse yok.</p>'}
+    ${son.length ? `<div class="ayir"></div>${son.map((x) => `<p class="kucuk" style="margin:3px 0"><span class="nokta gri"></span>${esc(kisiAdiPP(x))} <span class="soluk">· son görülme ${tarihYaz(x.son)}</span></p>`).join('')}` : ''}
   </section>`
 }
 function ppPlanlarKart() {
   const p = projeBul(D.ppP)
   const bolumler = Array.isArray(p?.bolumler) ? p.bolumler : null
   let h = `<section class="kart"><h2>Planlar · post prod'un gördüğü</h2>
-    <div class="iki">
-      <label class="alan"><span>Proje</span><select data-degis="ppPlanProje">${D.projeler.map((x) => `<option value="${esc(x.id)}" ${x.id === D.ppP ? 'selected' : ''}>${esc(x.ad)}</option>`).join('')}</select></label>
-      ${bolumler ? `<label class="alan"><span>Bölüm</span><select data-degis="ppPlanBolum">${bolumler.map((b) => `<option value="${b.no}" ${String(b.no) === String(D.ppB) ? 'selected' : ''}>${bolumKisa(b.no)}${b.ad ? ' · ' + esc(b.ad) : ''}${b.durum === 'teslim' ? ' · teslim edildi' : ''}</option>`).join('')}</select></label>` : '<div></div>'}
-    </div>`
+    ${bolumler ? `<label class="alan"><span>Bölüm</span><select data-degis="ppPlanBolum">${bolumler.map((b) => `<option value="${b.no}" ${String(b.no) === String(D.ppB) ? 'selected' : ''}>${bolumKisa(b.no)}${b.ad ? ' · ' + esc(b.ad) : ''}${b.durum === 'teslim' ? ' · teslim edildi' : ''}</option>`).join('')}</select></label>` : ''}`
   if (!p) return h + '<div class="bos">Açık proje yok.</div></section>'
   if (!D.ppPlanlar) return h + '<div class="bos">Yükleniyor…</div></section>'
   const idler = new Set(D.ppPlanlar.map((r) => r.id))
@@ -708,11 +705,16 @@ function ppEkrani() {
       <label class="alan" style="margin-top:10px"><span>Post prod'a yaz</span><textarea data-taslak="pp:${esc(D.ppSohbet)}" maxlength="4000">${esc(taslak('pp:' + D.ppSohbet))}</textarea></label>
       <div class="iki"><button class="btn ana" data-is="ppGonder">Gönder</button><button class="btn" data-is="ppOkundu" data-pid="${esc(D.ppSohbet)}">Okundu</button></div></section>`
   }
-  const ortak = D.ppIstek.filter((i) => i.durum === 'ortak')
-  const karsi = D.ppIstek.filter((i) => i.durum === 'karsi')
+  if (!D.projeler.length) return '<div class="kart bos">Açık proje yok.</div>'
+  const bu = (x) => x.proje_id === D.ppP
+  const bekleyen = (pid) => D.ppIstek.filter((i) => i.proje_id === pid && i.durum === 'ortak').length + D.ppMesaj.filter((m) => m.proje_id === pid && m.taraf === 'musteri' && !m.okundu_animasal).length
+  const projeSecimi = `<section class="kart"><label class="alan"><span>Proje</span><select data-degis="ppPlanProje">${D.projeler.map((x) => { const n = bekleyen(x.id); return `<option value="${esc(x.id)}" ${x.id === D.ppP ? 'selected' : ''}>${esc(x.ad)}${n ? ` · ${n} bekliyor` : ''}</option>` }).join('')}</select></label>
+    <p class="kucuk soluk" style="margin:6px 0 0">Aşağıdaki her şey yalnızca bu projenin.${D.projeler.filter((x) => x.id !== D.ppP && bekleyen(x.id)).length ? ' Başka projelerde de bekleyen var: listede “bekliyor” yazanlar.' : ''}</p></section>`
+  const ortak = D.ppIstek.filter((i) => bu(i) && i.durum === 'ortak')
+  const karsi = D.ppIstek.filter((i) => bu(i) && i.durum === 'karsi')
   const okunmamis = new Map()
-  for (const m of D.ppMesaj.slice().reverse()) if (m.taraf === 'musteri' && !m.okundu_animasal) okunmamis.set(m.proje_id, [...(okunmamis.get(m.proje_id) || []), m])
-  let h = ppCevrimiciKart() + `<section class="kart"><h2>Kararınızı bekleyenler <span class="soluk kucuk">(${ortak.length})</span></h2>${ortak.length ? `<div class="liste">${ortak.map((i) => {
+  for (const m of D.ppMesaj.slice().reverse()) if (bu(m)) if (m.taraf === 'musteri' && !m.okundu_animasal) okunmamis.set(m.proje_id, [...(okunmamis.get(m.proje_id) || []), m])
+  let h = projeSecimi + ppCevrimiciKart() + `<section class="kart"><h2>Kararınızı bekleyenler <span class="soluk kucuk">(${ortak.length})</span></h2>${ortak.length ? `<div class="liste">${ortak.map((i) => {
     const tarihIstegi = i.tur === 'teslim-tarihi'
     const kilit = tarihIstegi && !D.ben.tamYetki
     return `<div class="plan ${i.tur === 'acil' ? 'acil' : ''}"><div class="bas"><span class="proje">${esc(etiket(i.proje_id, i.bolum_no))}</span><span class="kucuk soluk">${tarihYaz(i.zaman)}</span></div>
@@ -732,13 +734,13 @@ function ppEkrani() {
       <div class="iki"><button class="btn ana" data-is="ppAc" data-pid="${esc(pid)}" data-no="${son.bolum_no ?? ''}" data-plan="${esc(son.plan_id || '')}">Cevapla</button><button class="btn" data-is="ppOkundu" data-pid="${esc(pid)}">Okundu</button></div></div>`
   }).join('')}</div>` : '<div class="bos">Okunmamış mesaj yok.</div>'}
     <div class="ayir"></div>
-    <label class="alan"><span>Bir projenin yazışmasını aç</span><select data-degis="ppProje"><option value="">— proje seç —</option>${D.projeler.map((p) => `<option value="${esc(p.id)}">${esc(p.ad)}</option>`).join('')}</select></label></section>`
+    <button class="btn" data-is="ppAc" data-pid="${esc(D.ppP)}" data-no="" data-plan="">Bu projenin post prod yazışmasını aç</button></section>`
 
   if (karsi.length) h += `<section class="kart"><h2>Post prod'un cevabı bekleniyor</h2>${karsi.map((i) => `<p class="kucuk" style="margin:4px 0">${esc(etiket(i.proje_id, i.bolum_no))} · <b>${esc(i.ad || i.eposta)}</b> · ${esc(PP_TUR[i.tur] || i.tur)}: karşı öneri gönderildi${i.cevap?.metin ? ` (“${esc(i.cevap.metin)}”)` : ''}</p>`).join('')}</section>`
 
   const akis = [
-    ...D.ppIstek.filter((i) => Date.parse(i.zaman) > Date.now() - GUN).map((i) => ({ z: i.zaman, pid: i.proje_id, no: i.bolum_no, metin: `${i.ad || i.eposta} · ${ppIstekYazi(i)}${i.durum === 'red' ? ' · reddedildi' : ''}` })),
-    ...D.ppMesaj.filter((m) => Date.parse(m.zaman) > Date.now() - GUN).map((m) => ({ z: m.zaman, pid: m.proje_id, no: m.bolum_no, metin: `${m.taraf === 'animasal' ? (m.ad || 'Animasal') + ' → post prod' : m.ad || m.yazan}: “${String(m.metin).slice(0, 120)}”` }))
+    ...D.ppIstek.filter((i) => bu(i) && Date.parse(i.zaman) > Date.now() - GUN).map((i) => ({ z: i.zaman, pid: i.proje_id, no: i.bolum_no, metin: `${i.ad || i.eposta} · ${ppIstekYazi(i)}${i.durum === 'red' ? ' · reddedildi' : ''}` })),
+    ...D.ppMesaj.filter((m) => bu(m) && Date.parse(m.zaman) > Date.now() - GUN).map((m) => ({ z: m.zaman, pid: m.proje_id, no: m.bolum_no, metin: `${m.taraf === 'animasal' ? (m.ad || 'Animasal') + ' → post prod' : m.ad || m.yazan}: “${String(m.metin).slice(0, 120)}”` }))
   ].sort((a, b) => String(b.z).localeCompare(String(a.z)))
   h += `<section class="kart"><h2>Son 24 saat</h2>${akis.length ? akis.map((x) => `<p class="kucuk" style="margin:4px 0"><span class="soluk">${tarihYaz(x.z)} · ${esc(etiket(x.pid, x.no))}</span><br>${esc(x.metin)}</p>`).join('') : '<div class="bos">Son 24 saatte bir şey yok.</div>'}</section>`
   return h
