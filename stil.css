@@ -197,3 +197,11 @@ label.kutu input{width:20px;height:20px}
 .plan-satir .sag-bilgi{margin-left:auto}
 /* telefonda proje menüsü logonun altında ayrı satır */
 @media (max-width:560px){.ust .dis{flex-wrap:wrap}.ust-proje{order:5;flex:1 1 100%;max-width:none}}
+
+/* 17.12 İşler kilidi + satır onayı */
+.kilit-kart{border-left:4px solid var(--sira)}
+.kilit-kart.acik{border-left-color:var(--eks);background:linear-gradient(0deg,var(--yuzey),var(--yuzey)),var(--eks-z)}
+.satir-onay{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;padding:6px 0;cursor:pointer}
+.satir-onay input{width:20px;height:20px}
+.kontrol-kap{border:0;padding:0;margin:0;min-width:0;display:grid;gap:6px}
+.kontrol-kap:disabled{opacity:.45}

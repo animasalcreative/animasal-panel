@@ -66,6 +66,7 @@ const D = {
   isP: al('wp-is-proje'), isB: al('wp-is-bolum'), isSuz: 'acik', planlar: null,
   ppIstek: null, ppMesaj: [], ppNo: new Map(), ppSohbet: null, ppSohbetListe: [], ppHedef: null, ppSayi: 0,
   // 17.12: Post prod sekmesinde kim çevrimiçi + post prod sayfasının plan listesinin karşılığı
+  kilitBitis: 0, satirAcik: new Set(), // 17.12: İşler'de iki adımlı güvenlik (kilit + satır onayı)
   ppCc: [], ppB: al('wp-pp-bolum'), ppSuz: al('wp-pp-suz') || 'hepsi', ppPlanlar: null,
   kanal: al('wp-kanal') || 'genel', kanalMesaj: null,
   nbYetki: new Set(NOBET_VARSAYILAN)
@@ -583,7 +584,11 @@ function islerEkrani() {
     ${p && bolumler ? `<button class="btn" data-is="yeniForm" data-k="bolum">+ Yeni bölüm (${bolumKisa((bolumler[bolumler.length - 1]?.no || 0) + 1)})</button>` : ''}</div>`
   if (D.form === 'proje') return yeniDugmeler + yeniProjeFormu()
   if (D.form === 'bolum' && p && bolumler) return yeniDugmeler + yeniBolumFormu(p)
-  let h = yeniDugmeler + `<section class="kart">
+  const kilit = kilitAcik()
+  let h = yeniDugmeler + `<section class="kart kilit-kart ${kilit ? 'acik' : ''}"><div class="satir" style="justify-content:space-between;gap:10px;flex-wrap:wrap">
+      <span>${kilit ? `🔓 <b>Değişiklik açık</b> <span class="kucuk soluk">· ${Math.max(1, Math.ceil((D.kilitBitis - Date.now()) / 60e3))} dk sonra kendiliğinden kilitlenir. Bir planı değiştirmek için satırını açıp “Bu planı değiştireceğim” kutusunu işaretle.</span>` : '🔒 <b>Kilitli</b> <span class="kucuk soluk">· planlar yalnızca görüntüleniyor; yanlışlıkla değişmez.</span>'}</span>
+      <button class="btn ${kilit ? '' : 'ana'}" data-is="kilit">${kilit ? 'Kilitle' : 'Kilidi aç'}</button></div></section>
+    <section class="kart">
       ${bolumler ? bolumDugmeleri(bolumler, D.isB, 'is') : ''}
     <div class="satir">${[['acik', 'Bitmemiş'], ['acil', 'Acil'], ['hepsi', 'Hepsi']].map(([k, ad]) => `<button class="sekme" aria-selected="${D.isSuz === k}" data-is="isSuz" data-k="${k}">${ad}</button>`).join('')}</div>
     ${p ? `<p class="kucuk soluk" style="margin:8px 0 0">Teslim: ${tarihYaz((bolumler ? bolumler.find((b) => String(b.no) === String(D.isB))?.teslim : null) || p.teslim || p.genelTeslim)}</p>` : ''}
@@ -615,14 +620,17 @@ function islerEkrani() {
       ${v.durum === 'revize' && v.revize ? `<div class="not-kutu"><b>Revize ${esc(v.revize.sayi || '')}</b>${v.revize.not ? ' · ' + esc(v.revize.not) : ''}</div>` : ''}
       ${v.animasalNot ? `<div class="kucuk soluk">Animasal notu: ${esc(v.animasalNot)}</div>` : ''}
       <div class="alt"><span>Sorumlu: ${renkliAd(sorumlu)}</span>${v.sorumlular?.[1] ? `<span>Blur: ${renkliAd(v.sorumlular[1])}</span>` : ''}${v.sonDegisim ? `<span>Son değişiklik: ${esc(kisiAd(v.sonDegisim.kisi))} · ${tarihYaz(v.sonDegisim.zaman)}</span>` : ''}</div>
-      ${ek ? '<p class="kucuk soluk" style="margin:0">Ek plate ana planın sorumlusuyla birlikte değişir.</p>' : iptal ? '<p class="kucuk soluk" style="margin:0">İptal edilmiş plan webde değiştirilmez.</p>' : `
+      ${ek ? '<p class="kucuk soluk" style="margin:0">Ek plate ana planın sorumlusuyla birlikte değişir.</p>' : iptal ? '<p class="kucuk soluk" style="margin:0">İptal edilmiş plan webde değiştirilmez.</p>' : !kilit ? '<p class="kucuk soluk" style="margin:0">🔒 Değiştirmek için en üstteki kilidi aç.</p>' : `
+      <label class="satir-onay"><input type="checkbox" data-degis="satirOnay" data-plan="${esc(r.id)}" ${D.satirAcik.has(r.id) ? 'checked' : ''}> Bu planı değiştireceğim</label>
+      <fieldset class="kontrol-kap" ${D.satirAcik.has(r.id) ? '' : 'disabled'}>
       <div class="kontroller">
         <label class="alan"><span>Durum</span><select data-degis="planDurum" ${ref}>${DURUM_SECIM.map((d) => `<option value="${d}" ${d === (v.durum || 'bekliyor') ? 'selected' : ''}>${DURUM_YAZI[d]}</option>`).join('')}</select></label>
         <label class="alan"><span>Sorumlu</span><select data-degis="planSorumlu" ${ref}>${sorumlu ? '' : '<option value="" selected>— seç —</option>'}${kisiSecenek.map((k) => `<option value="${esc(k.id)}" ${k.id === sorumlu ? 'selected' : ''}>${esc(k.ad)}</option>`).join('')}</select></label>
       </div>
       <button class="btn ${v.acil ? '' : 'kotu'}" data-is="planAcil" data-acil="${v.acil ? '0' : '1'}" ${ref}>${v.acil ? 'Acilden çıkar' : 'Acil yap'}</button>
       ${v.durum === 'revize' && v.revize ? `<label class="alan" style="margin:4px 0 0"><span>Revize notu</span><textarea data-taslak="rn:${esc(r.id)}" maxlength="1000">${esc(taslak('rn:' + r.id, v.revize.not || ''))}</textarea></label>
-        <button class="btn" data-is="revizeNot" ${ref}>Revize notunu kaydet</button>` : ''}`}`
+        <button class="btn" data-is="revizeNot" ${ref}>Revize notunu kaydet</button>` : ''}
+      </fieldset>`}`
     })
   }).join('') : '<div class="kart bos">Bu süzgeçte plan yok.</div>'}</section>`
   return h
@@ -840,7 +848,10 @@ async function islem(fn) {
   try { await fn() } catch (e) { bildir(e.message, true) } finally { D.mesgul = false; document.body.style.cursor = '' }
 }
 const planRef = (el) => ({ p_pid: el.dataset.pid, p_no: el.dataset.no === '' ? null : Number(el.dataset.no), p_plan: el.dataset.plan })
+const kilitAcik = () => D.kilitBitis > Date.now()
 async function planDegistir(el, degisiklik, yazi) {
+  if (!kilitAcik() || !D.satirAcik.has(el.dataset.plan)) { ciz(true); throw new Error('Önce en üstteki kilidi aç, sonra satırdaki “Bu planı değiştireceğim” kutusunu işaretle.') }
+  D.satirAcik.delete(el.dataset.plan)
   const r = await rpc('web_plan_degistir', { ...planRef(el), p_degisiklik: degisiklik })
   if (r?.degisen !== false) kaydedildi(yazi)
   await islerYukle()
@@ -931,7 +942,13 @@ const ISLER = {
     bildir(TEMA_YAZI[yeni])
     ciz(true)
   },
+  kilit: () => {
+    if (kilitAcik()) { D.kilitBitis = 0; D.satirAcik.clear(); bildir('🔒 Kilitlendi') }
+    else { D.kilitBitis = Date.now() + 10 * 60e3; bildir('🔓 Değişiklik 10 dakika açık') }
+    ciz(true)
+  },
   sekme: async (el) => {
+    D.kilitBitis = 0; D.satirAcik.clear()
     D.sekme = el.dataset.k
     sakla('wp-sekme', D.sekme)
     ciz(true)
@@ -1051,6 +1068,7 @@ const DEGISIM = {
     await islem(async () => { if (D.sekme === 'isler') await islerYukle(); else if (D.sekme === 'pp') await ppYukle(); sakla('wp-is-bolum', D.isB); ciz(true) })
   },
   isProje: async (el) => { D.isP = el.value; D.isB = null; sakla('wp-is-proje', D.isP); D.planlar = null; ciz(true); await islem(async () => { await islerYukle(); sakla('wp-is-bolum', D.isB); ciz(true) }) },
+  satirOnay: (el) => { if (el.checked) D.satirAcik.add(el.dataset.plan); else D.satirAcik.delete(el.dataset.plan); ciz(true) },
   isBolum: async (el) => { D.isB = el.value; sakla('wp-is-bolum', D.isB); D.planlar = null; ciz(true); await islem(async () => { await islerYukle(); ciz(true) }) },
   planDurum: (el) => islem(async () => {
     const d = el.value
@@ -1124,4 +1142,5 @@ document.addEventListener('keydown', (e) => {
   else if (k.startsWith('pp:')) { e.preventDefault(); ISLER.ppGonder() }
 })
 
+setInterval(() => { if (D.kilitBitis && !kilitAcik()) { D.kilitBitis = 0; D.satirAcik.clear(); if (D.sekme === 'isler') { bildir('🔒 Süre doldu, kilitlendi'); ciz(true) } } }, 15e3)
 basla().catch((e) => girisEkrani('Açılamadı: ' + e.message))
