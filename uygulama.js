@@ -614,7 +614,7 @@ function islerEkrani() {
     const ref = `data-pid="${esc(r.proje_id)}" data-no="${r.bolum_no ?? ''}" data-plan="${esc(r.id)}"`
     return planSatiri({
       anahtar: 'i:' + r.id, acil: v.acil, iptal, no: v.no, durum: v.durum, aciklama: v.aciklama, renk: kisiRenk(sorumlu),
-      sag: (ek ? 'ek plate · ' + renkliAd(sorumlu) : renkliAd(sorumlu)) + (ekler.get(r.id)?.length ? ` <span class="soluk">+${ekler.get(r.id).length} ek plate</span>` : ''),
+      sag: onizlemeDugme(r) + (ek ? 'ek plate · ' + renkliAd(sorumlu) : renkliAd(sorumlu)) + (ekler.get(r.id)?.length ? ` <span class="soluk">+${ekler.get(r.id).length} ek plate</span>` : ''),
       govde: `${ek ? '<span class="kucuk soluk">ek plate</span>' : ''}
       ${(ekler.get(r.id) || []).map((e) => `<div class="kucuk soluk">↳ ${esc(kisaNo(e.veri.no))} · ek plate · ${esc(e.veri.aciklama || '')}</div>`).join('')}
       ${v.durum === 'revize' && v.revize ? `<div class="not-kutu"><b>Revize ${esc(v.revize.sayi || '')}</b>${v.revize.not ? ' · ' + esc(v.revize.not) : ''}</div>` : ''}
@@ -700,7 +700,7 @@ function ppPlanlarKart() {
     const sorumlu = v.sorumlular?.[0] || ''
     const onay = s === 'ok' ? (v.otoOnay ? 'otomatik onay (teslimden sonra)' : typeof v.musteriOnay === 'string' ? 'onay: ' + tarihYaz(v.musteriOnay) : '') : ''
     return `<details class="plan satirli ${v.acil && s !== 'ipt' ? 'acil' : ''} ${s === 'ipt' ? 'iptal' : ''}" data-ac="pp:${esc(r.id)}" ${D.acik.has('pp:' + r.id) ? 'open' : ''}>
-      <summary class="plan-satir">${v.acil && s !== 'ipt' ? '<span class="acil-yazi">ACİL</span>' : ''}<span class="no">${esc(kisaNo(v.no))}</span><span class="durum ${sinif}">${esc(ad)}</span><span class="kisa">${esc(v.aciklama || '')}</span><span class="sag-bilgi">${v.tanitim ? 'tanıtım · ' : ''}${renkliAd(sorumlu)}</span></summary>
+      <summary class="plan-satir">${v.acil && s !== 'ipt' ? '<span class="acil-yazi">ACİL</span>' : ''}<span class="no">${esc(kisaNo(v.no))}</span><span class="durum ${sinif}">${esc(ad)}</span><span class="kisa">${esc(v.aciklama || '')}</span><span class="sag-bilgi">${onizlemeDugme(r)}${v.tanitim ? 'tanıtım · ' : ''}${renkliAd(sorumlu)}</span></summary>
       <div class="plan-govde">
         ${(ekler.get(r.id) || []).map((e) => `<div class="kucuk soluk">↳ ${esc(kisaNo(e.veri.no))} · ek plate · ${esc(e.veri.aciklama || '')}</div>`).join('')}
         ${ppNot ? `<div class="not-kutu"><b>Post prod notu</b> · ${esc(ppNot)}</div>` : ''}
@@ -849,6 +849,39 @@ async function islem(fn) {
   try { await fn() } catch (e) { bildir(e.message, true) } finally { D.mesgul = false; document.body.style.cursor = '' }
 }
 const planRef = (el) => ({ p_pid: el.dataset.pid, p_no: el.dataset.no === '' ? null : Number(el.dataset.no), p_plan: el.dataset.plan })
+// 17.12: planın önizlemesi (Pipeline'ın Supabase Storage "onizleme" alanına yüklediği küçük H.264 kopya; kısa süreli imzalı link)
+const onizlemeVar = (v) => Array.isArray(v?.onizleme?.dosyalar) && v.onizleme.dosyalar.length > 0
+const onizlemeDugme = (r) => onizlemeVar(r.veri) ? `<button class="onizle-btn" data-is="onizle" data-plan="${esc(r.id)}" title="${r.veri.onizleme.kaynak === 'plate' ? 'Ham görüntünün küçük kopyası' : r.veri.onizleme.kaynak === 'ae' ? 'After Effects önizlemesi (render değil)' : 'Render önizlemesi'}${r.veri.onizleme.acik ? ' · post prod da görüyor' : ' · post prod görmüyor'}">▶ Önizleme</button>` : ''
+async function onizlemeAc(r) {
+  const o = r.veri.onizleme
+  const dosyalar = []
+  for (const f of o.dosyalar) {
+    const u = await sb.storage.from('onizleme').createSignedUrl(f.yol, 3600)
+    if (u.error) throw new Error('Önizleme açılamadı: ' + u.error.message + ' (dosya silinmiş olabilir: önizlemeler bölüm teslim edildikten birkaç gün sonra kendiliğinden silinir)')
+    dosyalar.push({ ...f, url: u.data.signedUrl })
+  }
+  document.querySelectorAll('.oniz-perde').forEach((x) => x.remove())
+  const k = document.createElement('div'); k.className = 'oniz-perde'
+  const ad = (f, i) => f.ad || (dosyalar.length > 1 ? `Çıktı ${i + 1}` : '')
+  const boyut = (f) => (f.boyut ? ` · ${(f.boyut / 1048576).toFixed(1)} MB` : '')
+  k.innerHTML = `<div class="oniz-kutu"><div class="satir" style="justify-content:space-between;gap:8px"><b>${esc(kisaNo(r.veri.no))} · ${esc(r.veri.aciklama || '')}</b><button class="btn" data-k="kapat">Kapat</button></div>
+    ${dosyalar.length > 1 ? `<div class="bolum-dugmeler">${dosyalar.map((f, i) => `<button class="sekme" aria-selected="${i === 0}" data-i="${i}">${esc(ad(f, i))}</button>`).join('')}</div>` : ''}
+    <video controls playsinline autoplay preload="auto" src="${esc(dosyalar[0].url)}"></video>
+    <p class="kucuk soluk" style="margin:0"><span class="oniz-bilgi">${esc(ad(dosyalar[0], 0))}${boyut(dosyalar[0])}</span> · ${o.kaynak === 'plate' ? 'ham görüntünün küçük kopyası' : o.kaynak === 'ae' ? 'After Effects önizlemesi, render değil' : 'render önizlemesi'} · ${o.acik ? 'post prod da görüyor' : 'post prod görmüyor'}${o.zaman ? ' · ' + tarihYaz(o.zaman) : ''}. Küçük, sıkıştırılmış kopya; teslim dosyası değildir.</p></div>`
+  document.body.appendChild(k)
+  const kapat = () => { k.querySelector('video')?.pause(); k.remove(); document.removeEventListener('keydown', esc_) }
+  const esc_ = (e) => { if (e.key === 'Escape') kapat() }
+  document.addEventListener('keydown', esc_)
+  k.onclick = (e) => {
+    if (e.target === k || e.target.dataset.k === 'kapat') return kapat()
+    const i = e.target.dataset.i
+    if (i != null) {
+      const v = k.querySelector('video'); v.src = dosyalar[+i].url; v.play().catch(() => {})
+      k.querySelectorAll('[data-i]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.i === i)))
+      k.querySelector('.oniz-bilgi').textContent = ad(dosyalar[+i], +i) + boyut(dosyalar[+i])
+    }
+  }
+}
 const kilitAcik = () => D.kilitBitis > Date.now()
 async function planDegistir(el, degisiklik, yazi) {
   if (!kilitAcik() || !D.satirAcik.has(el.dataset.plan)) { ciz(true); throw new Error('Önce en üstteki kilidi aç, sonra satırdaki “Bu planı değiştireceğim” kutusunu işaretle.') }
@@ -943,6 +976,11 @@ const ISLER = {
     bildir(TEMA_YAZI[yeni])
     ciz(true)
   },
+  onizle: (el) => islem(async () => {
+    const r = [...(D.planlar || []), ...(D.ppPlanlar || [])].find((x) => x.id === el.dataset.plan)
+    if (!r) throw new Error('Plan bulunamadı; sayfa yenilendi.')
+    await onizlemeAc(r)
+  }),
   kilit: () => {
     if (kilitAcik()) { D.kilitBitis = 0; D.satirAcik.clear(); bildir('🔒 Kilitlendi') }
     else { D.kilitBitis = Date.now() + 10 * 60e3; bildir('🔓 Değişiklik 10 dakika açık') }
@@ -1100,6 +1138,7 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-is]')
   if (!el || el.disabled) return
   const f = ISLER[el.dataset.is]
+  if (f && el.closest('summary')) e.preventDefault() // plan satırının başlığındaki düğme satırı açıp kapamasın
   if (f) f(el)
 })
 document.addEventListener('change', (e) => {
