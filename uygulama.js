@@ -687,7 +687,8 @@ function ppPlanlarKart() {
   const hepsi = D.ppPlanlar.filter((r) => !(r.veri.anaPlan?.id && idler.has(r.veri.anaPlan.id))).map((r) => ({ r, s: ppDurumu(r.veri) }))
   const say = Object.fromEntries(PP_SUZ.map(([k]) => [k, hepsi.filter((x) => ppSuzUyar(x.s, k)).length]))
   h += `<div class="satir" style="flex-wrap:wrap;gap:6px;margin-top:8px">${PP_SUZ.filter(([k]) => k === 'hepsi' || say[k]).map(([k, ad]) => `<button class="sekme" aria-selected="${D.ppSuz === k}" data-is="ppSuz" data-k="${k}">${ad} <span class="soluk">${say[k]}</span></button>`).join('')}</div>
-    <p class="kucuk soluk" style="margin:6px 0 0">Durumlar post prod sayfasındakiyle aynı. Buradan değişiklik yapılmaz; planı değiştirmek için İşler sekmesi.</p></section>`
+    <div class="satir" style="justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:8px"><span class="kucuk soluk">Durumlar post prod sayfasındakiyle aynı. Bu liste yalnızca gösterir.</span>
+      <button class="btn" data-is="planDuzenle">✎ Planları düzenle</button></div></section>`
   const liste = hepsi.filter((x) => ppSuzUyar(x.s, D.ppSuz))
   // Önce post prod'un ilgi isteyenleri: revize, eksik, onay bekleyen; sonra numara sırası
   const oncelik = { rev: 0, eks: 1, gon: 2 }
@@ -1006,6 +1007,12 @@ const ISLER = {
     if (el.dataset.yer === 'pp') DEGISIM.ppPlanBolum({ value: el.dataset.k })
     else DEGISIM.isBolum({ value: el.dataset.k })
   },
+  // Post prod listesinden aynı proje / bölümün düzenleme listesine (kilitli açılır)
+  planDuzenle: () => islem(async () => {
+    D.sekme = 'isler'; sakla('wp-sekme', 'isler'); D.isB = D.ppB; sakla('wp-is-bolum', D.isB); D.planlar = null; D.form = null
+    D.kilitBitis = 0; D.satirAcik.clear()
+    ciz(true); await islerYukle(); ciz(true); window.scrollTo(0, 0)
+  }),
   ppSuz: (el) => { D.ppSuz = el.dataset.k; sakla('wp-pp-suz', D.ppSuz); ciz(true) },
   ppKapat: () => islem(async () => { D.ppSohbet = null; D.ppHedef = null; await ppYukle(); ciz(true) }),
   ppGonder: () => islem(async () => {
