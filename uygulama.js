@@ -611,7 +611,6 @@ function islerEkrani() {
       anahtar: 'i:' + r.id, acil: v.acil, iptal, no: v.no, durum: v.durum, aciklama: v.aciklama, renk: kisiRenk(sorumlu),
       sag: (ek ? 'ek plate · ' + renkliAd(sorumlu) : renkliAd(sorumlu)) + (ekler.get(r.id)?.length ? ` <span class="soluk">+${ekler.get(r.id).length} ek plate</span>` : ''),
       govde: `${ek ? '<span class="kucuk soluk">ek plate</span>' : ''}
-      <div class="aciklama">${esc(v.aciklama || '')}</div>
       ${(ekler.get(r.id) || []).map((e) => `<div class="kucuk soluk">↳ ${esc(kisaNo(e.veri.no))} · ek plate · ${esc(e.veri.aciklama || '')}</div>`).join('')}
       ${v.durum === 'revize' && v.revize ? `<div class="not-kutu"><b>Revize ${esc(v.revize.sayi || '')}</b>${v.revize.not ? ' · ' + esc(v.revize.not) : ''}</div>` : ''}
       ${v.animasalNot ? `<div class="kucuk soluk">Animasal notu: ${esc(v.animasalNot)}</div>` : ''}
@@ -694,7 +693,6 @@ function ppPlanlarKart() {
     return `<details class="plan satirli ${v.acil && s !== 'ipt' ? 'acil' : ''} ${s === 'ipt' ? 'iptal' : ''}" data-ac="pp:${esc(r.id)}" ${D.acik.has('pp:' + r.id) ? 'open' : ''}>
       <summary class="plan-satir">${v.acil && s !== 'ipt' ? '<span class="acil-yazi">ACİL</span>' : ''}<span class="no">${esc(kisaNo(v.no))}</span><span class="durum ${sinif}">${esc(ad)}</span><span class="kisa">${esc(v.aciklama || '')}</span><span class="sag-bilgi">${v.tanitim ? 'tanıtım · ' : ''}${renkliAd(sorumlu)}</span></summary>
       <div class="plan-govde">
-        <div class="aciklama">${esc(v.aciklama || '')}</div>
         ${(ekler.get(r.id) || []).map((e) => `<div class="kucuk soluk">↳ ${esc(kisaNo(e.veri.no))} · ek plate · ${esc(e.veri.aciklama || '')}</div>`).join('')}
         ${ppNot ? `<div class="not-kutu"><b>Post prod notu</b> · ${esc(ppNot)}</div>` : ''}
         ${v.animasalNot ? `<div class="kucuk soluk">Animasal notu: ${esc(v.animasalNot)}</div>` : ''}

@@ -54,7 +54,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 /* plan satırı: kapalıyken tek satır, dokununca ayrıntı */
 .plan.satirli{padding:0;gap:0}
 .plan.satirli .liste{gap:6px}
-.plan-satir{display:flex;align-items:center;gap:8px;padding:10px 12px;min-height:46px;cursor:pointer;list-style:none}
+.plan-satir{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;min-height:46px;cursor:pointer;list-style:none}
 .plan-satir::-webkit-details-marker{display:none}
 .plan-satir::after{content:"▸";margin-left:4px;color:var(--soluk);flex:none}
 .plan.satirli[open] .plan-satir::after{content:"▾"}
@@ -62,7 +62,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .plan-satir .durum{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .plan-satir .acil-yazi{flex:none}
 .plan-satir{min-width:0;max-width:100%;box-sizing:border-box}
-.plan-satir .kisa{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.plan-satir .kisa{flex:1;min-width:0;white-space:normal;word-break:break-word;font-size:14px;line-height:1.35}
 .plan-satir .sag-bilgi{flex:none;max-width:40%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:var(--soluk)}
 .plan-govde{display:grid;gap:6px;padding:0 12px 12px;border-top:1px solid var(--cizgi);padding-top:10px}
 .liste:has(> .plan.satirli){gap:6px}
@@ -188,3 +188,12 @@ label.kutu input{width:20px;height:20px}
 .push-kart.acik { border-left-color: var(--ok); }
 .push-satir { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .push-dugmeler { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* 17.12: açıklama satırda tam; rozetler ve sağ bilgi ilk satırın hizasında */
+.plan-satir>.no,.plan-satir>.durum,.plan-satir>.acil-yazi,.plan-satir>.sag-bilgi{margin-top:1px}
+/* açıklama: numara / durum / kişi satırının altında tam genişlik */
+.plan-satir{flex-wrap:wrap;align-items:center}
+.plan-satir .kisa{order:5;flex:1 1 100%;color:var(--yazi)}
+.plan-satir .sag-bilgi{margin-left:auto}
+/* telefonda proje menüsü logonun altında ayrı satır */
+@media (max-width:560px){.ust .dis{flex-wrap:wrap}.ust-proje{order:5;flex:1 1 100%;max-width:none}}
