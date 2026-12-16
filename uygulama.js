@@ -731,6 +731,7 @@ function ppEkrani() {
       <label class="alan" style="margin:4px 0 0"><span>Karşı öneri / not</span><input type="text" maxlength="1000" data-taslak="ko:${i.id}" value="${esc(taslak('ko:' + i.id))}"></label>
       <div class="iki"><button class="btn iyi" data-is="ppCevap" data-tur="kabul" data-id="${i.id}" ${kilit ? 'disabled' : ''}>Kabul et</button><button class="btn kotu" data-is="ppCevap" data-tur="red" data-id="${i.id}">Reddet</button></div>
       <button class="btn" data-is="ppCevap" data-tur="karsi" data-id="${i.id}">Karşı öneri gönder</button>
+      <button class="btn" data-is="ppKaldir" data-id="${i.id}" data-durum="ortak" title="Bu isteği post prod değil biz girdiysek: istek kapanır, iki sayfadan da kalkar; hiçbir tarih / plan değişmez">Kaldır · yanlış girildi</button>
       ${kilit ? '<p class="kucuk soluk" style="margin:0">Teslim tarihi isteğini kabul etmek tam yetki ister.</p>' : ''}</div>`
   }).join('')}</div>` : '<div class="bos">Bekleyen karar yok.</div>'}</section>`
 
@@ -744,7 +745,7 @@ function ppEkrani() {
     <div class="ayir"></div>
     <button class="btn" data-is="ppAc" data-pid="${esc(D.isP)}" data-no="" data-plan="">Bu projenin post prod yazışmasını aç</button></section>`
 
-  if (karsi.length) h += `<section class="kart"><h2>Post prod'un cevabı bekleniyor</h2>${karsi.map((i) => `<p class="kucuk" style="margin:4px 0">${esc(etiket(i.proje_id, i.bolum_no))} · <b>${esc(i.ad || i.eposta)}</b> · ${esc(PP_TUR[i.tur] || i.tur)}: karşı öneri gönderildi${i.cevap?.metin ? ` (“${esc(i.cevap.metin)}”)` : ''}</p>`).join('')}</section>`
+  if (karsi.length) h += `<section class="kart"><h2>Post prod'un cevabı bekleniyor</h2>${karsi.map((i) => `<p class="kucuk" style="margin:4px 0">${esc(etiket(i.proje_id, i.bolum_no))} · <b>${esc(i.ad || i.eposta)}</b> · ${esc(PP_TUR[i.tur] || i.tur)}: karşı öneri gönderildi${i.cevap?.metin ? ` (“${esc(i.cevap.metin)}”)` : ''} <button class="btn kucuk-btn" data-is="ppKaldir" data-id="${i.id}" data-durum="karsi">Kaldır</button></p>`).join('')}</section>`
 
   const akis = [
     ...D.ppIstek.filter((i) => bu(i) && Date.parse(i.zaman) > Date.now() - GUN).map((i) => ({ z: i.zaman, pid: i.proje_id, no: i.bolum_no, metin: `${i.ad || i.eposta} · ${ppIstekYazi(i)}${i.durum === 'red' ? ' · reddedildi' : ''}` })),
@@ -965,6 +966,17 @@ const ISLER = {
     await rpc('web_pp_cevap', { p_istek: Number(el.dataset.id), p_tur: tur, p_metin: metin || null })
     delete D.taslak['ko:' + el.dataset.id]
     kaydedildi(tur === 'kabul' ? 'İstek kabul edildi' : tur === 'karsi' ? 'Karşı öneri gönderildi' : 'İstek reddedildi')
+    await ortakYukle(); await ppYukle(); ciz(true)
+  }),
+  // 17.12: post prod sayfasından bizim yanlışlıkla girdiğimiz istek (ör. teslim tarihi): silinmez, "kapandi" olur; iki sayfadan da kalkar
+  ppKaldir: (el) => islem(async () => {
+    const i = (D.ppIstek || []).find((x) => String(x.id) === el.dataset.id)
+    if (!i) throw new Error('İstek bulunamadı; sayfa yenilendi.')
+    if (!confirm(`Bu istek kaldırılsın mı?\n${projeBolum(projeBul(i.proje_id), i.bolum_no)} · ${ppIstekYazi(i)}\n\nİstek kapanır; post prod sayfasında ve burada artık görünmez. Hiçbir tarih ya da plan değişmez. Kayıt izinde kalır.`)) return
+    const u = await sb.from('musteri_istekleri').update({ durum: 'kapandi', islendi: new Date().toISOString(), cevap: { ...(i.cevap || {}), not: 'Animasal kaldırdı (yanlış girildi)', kaldiran: D.ben.ad || '' } }).eq('id', i.id).eq('durum', el.dataset.durum).select('id')
+    if (u.error) throw new Error('Kaldırılamadı: ' + u.error.message)
+    if (!u.data?.length) throw new Error('Bu isteğe az önce başka biri cevap verdi. Bir şey değişmedi.')
+    kaydedildi('İstek kaldırıldı')
     await ortakYukle(); await ppYukle(); ciz(true)
   }),
   ppAc: (el) => islem(async () => {
