@@ -135,6 +135,8 @@ label.kutu input{width:20px;height:20px}
 .d-revize{background:var(--rev-z);color:var(--rev)}
 .d-bitti,.d-kontrolde{background:var(--gon-z);color:var(--gon)}
 .d-onay,.d-teslim{background:var(--ok-z);color:var(--ok)}
+.d-eksik{background:var(--eks-z);color:var(--eks)}
+.d-iptal{background:var(--sira-z);color:var(--soluk);text-decoration:line-through}
 .not-kutu{background:var(--eks-z);color:var(--yazi);border-radius:8px;padding:8px 10px;font-size:13px;white-space:pre-wrap}
 .not-kutu b{color:var(--eks)}
 
