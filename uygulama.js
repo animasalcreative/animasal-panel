@@ -855,16 +855,28 @@ const onizlemeDugme = (r) => onizlemeVar(r.veri) ? `<button class="onizle-btn" d
 async function onizlemeAc(r) {
   const o = r.veri.onizleme
   const dosyalar = []
+  // Aynı önizlemeye bir gün boyunca aynı link (tarayıcı önbelleğinden gelsin, her açılışta yeniden inmesin);
+  // önizleme yeniden yüklenince (o.zaman değişir) anahtar değişir, yeni link alınır.
+  let kayit = {}
+  try { kayit = JSON.parse(al('wp-oniz-link') || '{}') } catch {}
+  for (const k of Object.keys(kayit)) if (kayit[k].bitis < Date.now()) delete kayit[k]
   for (const f of o.dosyalar) {
-    const u = await sb.storage.from('onizleme').createSignedUrl(f.yol, 3600)
-    if (u.error) throw new Error('Önizleme açılamadı: ' + u.error.message + ' (dosya silinmiş olabilir: önizlemeler bölüm teslim edildikten birkaç gün sonra kendiliğinden silinir)')
-    dosyalar.push({ ...f, url: u.data.signedUrl })
+    const anahtar = f.yol + '|' + (o.zaman || '')
+    let url = kayit[anahtar]?.url
+    if (!url) {
+      const u = await sb.storage.from('onizleme').createSignedUrl(f.yol, 86400)
+      if (u.error) throw new Error('Önizleme açılamadı: ' + u.error.message + ' (dosya silinmiş olabilir: önizlemeler bölüm teslim edildikten birkaç gün sonra kendiliğinden silinir)')
+      url = u.data.signedUrl
+      kayit[anahtar] = { url, bitis: Date.now() + 23 * 3600e3 }
+    }
+    dosyalar.push({ ...f, url })
   }
+  sakla('wp-oniz-link', JSON.stringify(kayit))
   document.querySelectorAll('.oniz-perde').forEach((x) => x.remove())
   const k = document.createElement('div'); k.className = 'oniz-perde'
   const ad = (f, i) => f.ad || (dosyalar.length > 1 ? `Çıktı ${i + 1}` : '')
   const boyut = (f) => (f.boyut ? ` · ${(f.boyut / 1048576).toFixed(1)} MB` : '')
-  k.innerHTML = `<div class="oniz-kutu"><div class="satir" style="justify-content:space-between;gap:8px"><b>${esc(kisaNo(r.veri.no))} · ${esc(r.veri.aciklama || '')}</b><button class="btn" data-k="kapat">Kapat</button></div>
+  k.innerHTML = `<div class="oniz-kutu"><div class="satir" style="justify-content:space-between;gap:8px"><b>${esc(kisaNo(r.veri.no))} · ${esc(r.veri.aciklama || '')}</b><span class="satir" style="gap:6px;flex:none"><button class="btn" data-k="tam">⛶ Tam ekran</button><button class="btn" data-k="kapat">Kapat</button></span></div>
     ${dosyalar.length > 1 ? `<div class="bolum-dugmeler">${dosyalar.map((f, i) => `<button class="sekme" aria-selected="${i === 0}" data-i="${i}">${esc(ad(f, i))}</button>`).join('')}</div>` : ''}
     <video controls playsinline autoplay preload="auto" src="${esc(dosyalar[0].url)}"></video>
     <p class="kucuk soluk" style="margin:0"><span class="oniz-bilgi">${esc(ad(dosyalar[0], 0))}${boyut(dosyalar[0])}</span> · ${o.kaynak === 'plate' ? 'ham görüntünün küçük kopyası' : o.kaynak === 'ae' ? 'After Effects önizlemesi, render değil' : 'render önizlemesi'} · ${o.acik ? 'post prod da görüyor' : 'post prod görmüyor'}${o.zaman ? ' · ' + tarihYaz(o.zaman) : ''}. Küçük, sıkıştırılmış kopya; teslim dosyası değildir.</p></div>`
@@ -874,6 +886,13 @@ async function onizlemeAc(r) {
   document.addEventListener('keydown', esc_)
   k.onclick = (e) => {
     if (e.target === k || e.target.dataset.k === 'kapat') return kapat()
+    if (e.target.dataset.k === 'tam') {
+      const v = k.querySelector('video')
+      if (v.requestFullscreen) v.requestFullscreen().catch(() => v.webkitEnterFullscreen?.())
+      else if (v.webkitRequestFullscreen) v.webkitRequestFullscreen()
+      else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen() // iPhone Safari
+      return
+    }
     const i = e.target.dataset.i
     if (i != null) {
       const v = k.querySelector('video'); v.src = dosyalar[+i].url; v.play().catch(() => {})
