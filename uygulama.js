@@ -583,12 +583,14 @@ function yeniProjeFormu() {
   </section>`
 }
 
+// 21.12 (Aytaç): "+ Yeni bölüm" her yerde bölüm düğmelerinin sonunda (İşler ve Post prod); basınca İşler'de bölüm formu açılır
+const yeniBolumDugmesi = (p, bolumler) => p && bolumler && D.ben?.yonetim ? `<button class="sekme bolum-dugme yeni-bolum" data-is="yeniBolumAc" title="Bu projeye yeni bölüm aç">+ Yeni bölüm (${bolumKisa((bolumler[bolumler.length - 1]?.no || 0) + 1)})</button>` : ''
 function islerEkrani() {
   const p = projeBul(D.isP)
   const bolumler = Array.isArray(p?.bolumler) ? p.bolumler : null
   // 21.12 (Aytaç): "+ Yeni bölüm" bölüm düğmelerinin sonunda; "+ Yeni proje" üstteki proje menüsünde (proje yoksa burada)
   const yeniDugmeler = p ? '' : `<div class="satir" style="gap:8px;margin:0 0 10px;flex-wrap:wrap"><button class="btn" data-is="yeniForm" data-k="proje">+ Yeni proje</button></div>`
-  const yeniBolumDugme = p && bolumler ? `<button class="sekme bolum-dugme yeni-bolum" data-is="yeniForm" data-k="bolum" title="Bu projeye yeni bölüm aç">+ Yeni bölüm (${bolumKisa((bolumler[bolumler.length - 1]?.no || 0) + 1)})</button>` : ''
+  const yeniBolumDugme = yeniBolumDugmesi(p, bolumler)
   if (D.form === 'proje') return yeniDugmeler + yeniProjeFormu()
   if (D.form === 'bolum' && p && bolumler) return yeniDugmeler + yeniBolumFormu(p)
   const kilit = kilitAcik()
@@ -685,7 +687,7 @@ function ppPlanlarKart() {
   const p = projeBul(D.isP)
   const bolumler = Array.isArray(p?.bolumler) ? p.bolumler : null
   let h = `<section class="kart"><h2>Planlar · post prod'un gördüğü</h2>
-    ${bolumler ? bolumDugmeleri(bolumler, D.ppB, 'pp') : ''}`
+    ${bolumler ? bolumDugmeleri(bolumler, D.ppB, 'pp', yeniBolumDugmesi(p, bolumler)) : ''}`
   if (!p) return h + '<div class="bos">Açık proje yok.</div></section>'
   if (!D.ppPlanlar) return h + '<div class="bos">Yükleniyor…</div></section>'
   const idler = new Set(D.ppPlanlar.map((r) => r.id))
@@ -1131,6 +1133,7 @@ const ISLER = {
 }
 
 const DEGISIM = {
+  yeniBolumAc: () => { D.sekme = 'isler'; sakla('wp-sekme', 'isler'); D.isB = D.ppB || D.isB; D.planlar = null; ISLER.yeniForm({ dataset: { k: 'bolum' } }); window.scrollTo(0, 0); islerYukle().then(() => ciz(true)).catch(() => {}) },
   gorevProje: (el) => { D.gorevP = el.dataset.k; sakla('wp-gorev-proje', D.gorevP); ciz(true) },
   ustProje: async (el) => {
     if (el.value === '__yeni') { D.sekme = 'isler'; sakla('wp-sekme', 'isler'); ISLER.yeniForm({ dataset: { k: 'proje' } }); return }
