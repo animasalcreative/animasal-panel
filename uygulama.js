@@ -467,7 +467,13 @@ function benimEkrani() {
       })).join('') : '<div class="bos">Alınabilecek plan yok.</div>'}</div></section>`
   }
 
-  const l = D.gorevler || []
+  // 21.12 (Aytaç): Görevlerim proje proje; bir projedeyken öbürünün planları görünmez (Hepsi seçilmedikçe)
+  const tum = D.gorevler || []
+  const projeler = [...new Map(tum.map((x) => [x.pid, x.proje])).entries()]
+  if (!D.gorevP) D.gorevP = al('wp-gorev-proje') || ''
+  if (D.gorevP !== '*' && !projeler.some(([id]) => id === D.gorevP)) D.gorevP = (D.ben.yonetim && projeler.some(([id]) => id === D.isP)) ? D.isP : (projeler[0]?.[0] || '')
+  const l = D.gorevP === '*' || projeler.length < 2 ? tum : tum.filter((x) => x.pid === D.gorevP)
+  const projeSekme = projeler.length < 2 ? '' : `<div class="bolum-dugmeler" role="tablist" aria-label="Proje" style="margin:0 0 10px">${projeler.map(([id, ad]) => `<button class="sekme bolum-dugme" role="tab" aria-selected="${D.gorevP === id}" data-is="gorevProje" data-k="${esc(id)}">${esc(ad || '—')} <span class="soluk">${tum.filter((x) => x.pid === id).length}</span></button>`).join('')}<button class="sekme bolum-dugme" role="tab" aria-selected="${D.gorevP === '*'}" data-is="gorevProje" data-k="*">Hepsi <span class="soluk">${tum.length}</span></button></div>`
   const acil = l.filter((x) => x.acil)
   const kalan = l.filter((x) => !x.acil)
   const kart = (x) => planSatiri({
@@ -480,6 +486,7 @@ function benimEkrani() {
       <div class="alt"><span>Teslim: ${tarihYaz(x.teslim)}</span><span>${kalanYaz(x.teslim)}</span></div>`
   })
   h += `<section class="kart"><h2>Planlarım <span class="soluk kucuk">(${l.length})</span></h2>
+    ${projeSekme}
     ${D.gorevler == null ? '<div class="bos">Yükleniyor…</div>' : !l.length ? '<div class="bos">Şu an sana atanmış bitmemiş plan yok.</div>' : `
       <div class="liste">${acil.map(kart).join('')}${acil.length && kalan.length ? '<div class="ayir"></div>' : ''}${kalan.map(kart).join('')}</div>`}
     <p class="kucuk soluk" style="margin:10px 0 0">Sayaç ve "Bitti" After Effects panelinde ya da programda.</p></section>`
@@ -1124,10 +1131,11 @@ const ISLER = {
 }
 
 const DEGISIM = {
+  gorevProje: (el) => { D.gorevP = el.dataset.k; sakla('wp-gorev-proje', D.gorevP); ciz(true) },
   ustProje: async (el) => {
     if (el.value === '__yeni') { D.sekme = 'isler'; sakla('wp-sekme', 'isler'); ISLER.yeniForm({ dataset: { k: 'proje' } }); return }
     if (D.sekme !== 'pp') { D.sekme = 'isler'; sakla('wp-sekme', 'isler') }
-    D.isP = el.value; D.isB = null; D.ppB = null; D.planlar = null; D.ppPlanlar = null; D.form = null
+    D.isP = el.value; D.gorevP = el.value; D.isB = null; D.ppB = null; D.planlar = null; D.ppPlanlar = null; D.form = null
     sakla('wp-is-proje', D.isP); ciz(true)
     await islem(async () => { if (D.sekme === 'isler') await islerYukle(); else if (D.sekme === 'pp') await ppYukle(); sakla('wp-is-bolum', D.isB); ciz(true) })
   },
