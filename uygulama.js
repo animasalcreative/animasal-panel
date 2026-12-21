@@ -330,9 +330,9 @@ async function bolumSec(p, mevcut) {
   return String(sec_.no ?? '')
 }
 // Bölümler yan yana düğmeler (teslim edilenler soluk, ✓); yer: 'is' (İşler) | 'pp' (Post prod)
-const bolumDugmeleri = (bolumler, secili, yer) => `<div class="bolum-dugmeler" role="tablist" aria-label="Bölüm">${bolumler.map((b) => {
+const bolumDugmeleri = (bolumler, secili, yer, ek = '') => `<div class="bolum-dugmeler" role="tablist" aria-label="Bölüm">${bolumler.map((b) => {
   const n = D.bolumSayi?.m?.get(String(b.no)) || 0
-  return `<button class="sekme bolum-dugme ${b.durum === 'teslim' ? 'teslim' : ''}" role="tab" aria-selected="${String(b.no) === String(secili)}" data-is="bolumSec" data-yer="${yer}" data-k="${b.no}" title="${esc(bolumKisa(b.no) + (b.ad ? ' · ' + b.ad : '') + (b.durum === 'teslim' ? ' · teslim edildi' : ''))}">${b.durum === 'teslim' ? '✓ ' : ''}${bolumKisa(b.no)}${b.ad ? ' · ' + esc(b.ad) : ''} <span class="soluk">${n || '—'}</span></button>` }).join('')}</div>`
+  return `<button class="sekme bolum-dugme ${b.durum === 'teslim' ? 'teslim' : ''}" role="tab" aria-selected="${String(b.no) === String(secili)}" data-is="bolumSec" data-yer="${yer}" data-k="${b.no}" title="${esc(bolumKisa(b.no) + (b.ad ? ' · ' + b.ad : '') + (b.durum === 'teslim' ? ' · teslim edildi' : ''))}">${b.durum === 'teslim' ? '✓ ' : ''}${bolumKisa(b.no)}${b.ad ? ' · ' + esc(b.ad) : ''} <span class="soluk">${n || '—'}</span></button>` }).join('')}${ek}</div>`
 
 async function islerYukle() {
   if (!D.projeler.some((p) => p.id === D.isP)) D.isP = D.projeler[0]?.id || null
@@ -579,9 +579,9 @@ function yeniProjeFormu() {
 function islerEkrani() {
   const p = projeBul(D.isP)
   const bolumler = Array.isArray(p?.bolumler) ? p.bolumler : null
-  const yeniDugmeler = `<div class="satir" style="gap:8px;margin:0 0 10px;flex-wrap:wrap">
-    <button class="btn" data-is="yeniForm" data-k="proje">+ Yeni proje</button>
-    ${p && bolumler ? `<button class="btn" data-is="yeniForm" data-k="bolum">+ Yeni bölüm (${bolumKisa((bolumler[bolumler.length - 1]?.no || 0) + 1)})</button>` : ''}</div>`
+  // 21.12 (Aytaç): "+ Yeni bölüm" bölüm düğmelerinin sonunda; "+ Yeni proje" üstteki proje menüsünde (proje yoksa burada)
+  const yeniDugmeler = p ? '' : `<div class="satir" style="gap:8px;margin:0 0 10px;flex-wrap:wrap"><button class="btn" data-is="yeniForm" data-k="proje">+ Yeni proje</button></div>`
+  const yeniBolumDugme = p && bolumler ? `<button class="sekme bolum-dugme yeni-bolum" data-is="yeniForm" data-k="bolum" title="Bu projeye yeni bölüm aç">+ Yeni bölüm (${bolumKisa((bolumler[bolumler.length - 1]?.no || 0) + 1)})</button>` : ''
   if (D.form === 'proje') return yeniDugmeler + yeniProjeFormu()
   if (D.form === 'bolum' && p && bolumler) return yeniDugmeler + yeniBolumFormu(p)
   const kilit = kilitAcik()
@@ -589,7 +589,7 @@ function islerEkrani() {
       <span>${kilit ? `🔓 <b>Değişiklik açık</b> <span class="kucuk soluk">· ${Math.max(1, Math.ceil((D.kilitBitis - Date.now()) / 60e3))} dk sonra kendiliğinden kilitlenir. Bir planı değiştirmek için satırını açıp “Bu planı değiştireceğim” kutusunu işaretle.</span>` : '🔒 <b>Kilitli</b> <span class="kucuk soluk">· planlar yalnızca görüntüleniyor; yanlışlıkla değişmez.</span>'}</span>
       <button class="btn ${kilit ? '' : 'ana'}" data-is="kilit">${kilit ? 'Kilitle' : 'Kilidi aç'}</button></div></section>
     <section class="kart">
-      ${bolumler ? bolumDugmeleri(bolumler, D.isB, 'is') : ''}
+      ${bolumler ? bolumDugmeleri(bolumler, D.isB, 'is', yeniBolumDugme) : ''}
     <div class="satir">${[['acik', 'Bitmemiş'], ['acil', 'Acil'], ['hepsi', 'Hepsi']].map(([k, ad]) => `<button class="sekme" aria-selected="${D.isSuz === k}" data-is="isSuz" data-k="${k}">${ad}</button>`).join('')}</div>
     ${p ? `<p class="kucuk soluk" style="margin:8px 0 0">Teslim: ${tarihYaz((bolumler ? bolumler.find((b) => String(b.no) === String(D.isB))?.teslim : null) || p.teslim || p.genelTeslim)}</p>` : ''}
   </section>`
