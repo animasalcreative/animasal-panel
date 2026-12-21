@@ -216,8 +216,12 @@ function temaUygula() {
 const TEMA_YAZI = { '': 'Tema: otomatik', light: 'Tema: açık', dark: 'Tema: koyu' }
 
 // ---- giriş ----
+// 22.12 (Aytaç): giriş ve yükleniyor ekranında maskot (ahtapot) animasyonu; "hareketi azalt" açıksa yok
+const maskotAcik = () => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const maskotVideo = (ad) => (maskotAcik() ? `<video class="maskot" src="maskot/${ad}.mp4" autoplay muted loop playsinline aria-hidden="true"></video>` : '')
 async function basla() {
   temaUygula()
+  if ($('#kok .yukleniyor')) $('#kok').innerHTML = `<div class="yukleniyor">${maskotVideo('yukleniyor')}<div>Yükleniyor…</div></div>`
   const { data } = await sb.auth.getSession()
   if (!data.session) return girisEkrani()
   if (/[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname)
@@ -250,7 +254,7 @@ async function basla() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tazele() })
 }
 function girisEkrani(hata = '', cikis = false) {
-  $('#kok').innerHTML = `<div class="dis"><div class="kart giris"><img src="ikon-192.png" alt=""><h1>Animasal Pipeline</h1>
+  $('#kok').innerHTML = `<div class="dis"><div class="kart giris">${maskotVideo('giris')}<img src="ikon-192.png" alt=""><h1>Animasal Pipeline</h1>
     <p class="soluk">Ekipteki Google adresinle gir. Ekip kendi planlarını, yönetim panoyu görür.</p>
     ${hata ? `<div class="hata-kutu">${esc(hata)}</div>` : ''}
     <button class="btn ana genis" data-is="googleGiris">Google ile giriş</button>
