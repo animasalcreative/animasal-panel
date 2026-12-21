@@ -633,6 +633,7 @@ function islerEkrani() {
       govde: `${ek ? '<span class="kucuk soluk">ek plate</span>' : ''}
       ${(ekler.get(r.id) || []).map((e) => `<div class="kucuk soluk">↳ ${esc(kisaNo(e.veri.no))} · ek plate · ${esc(e.veri.aciklama || '')}</div>`).join('')}
       ${v.durum === 'revize' && v.revize ? `<div class="not-kutu"><b>Revize ${esc(v.revize.sayi || '')}</b>${v.revize.not ? ' · ' + esc(v.revize.not) : ''}</div>` : ''}
+      ${v.revize?.sayi ? revizeListesi(r) : ''}
       ${v.animasalNot ? `<div class="kucuk soluk">Animasal notu: ${esc(v.animasalNot)}</div>` : ''}
       <div class="alt"><span>Sorumlu: ${renkliAd(sorumlu)}</span>${v.sorumlular?.[1] ? `<span>Blur: ${renkliAd(v.sorumlular[1])}</span>` : ''}${v.sonDegisim ? `<span>Son değişiklik: ${esc(kisiAd(v.sonDegisim.kisi))} · ${tarihYaz(v.sonDegisim.zaman)}</span>` : ''}</div>
       ${ek ? '<p class="kucuk soluk" style="margin:0">Ek plate ana planın sorumlusuyla birlikte değişir.</p>' : iptal ? '<p class="kucuk soluk" style="margin:0">İptal edilmiş plan webde değiştirilmez.</p>' : !kilit ? '<p class="kucuk soluk" style="margin:0">🔒 Değiştirmek için en üstteki kilidi aç.</p>' : `
@@ -719,6 +720,7 @@ function ppPlanlarKart() {
       <div class="plan-govde">
         ${(ekler.get(r.id) || []).map((e) => `<div class="kucuk soluk">↳ ${esc(kisaNo(e.veri.no))} · ek plate · ${esc(e.veri.aciklama || '')}</div>`).join('')}
         ${ppNot ? `<div class="not-kutu"><b>Post prod notu</b> · ${esc(ppNot)}</div>` : ''}
+        ${revizeListesi(r)}
         ${v.animasalNot ? `<div class="kucuk soluk">Animasal notu: ${esc(v.animasalNot)}</div>` : ''}
         <div class="alt"><span>Bizde: ${durumRozet(v.durum)}</span><span>Sorumlu: ${renkliAd(sorumlu)}</span>${v.revize?.sayi ? `<span>Revize ${esc(v.revize.sayi)}</span>` : ''}${onay ? `<span>${onay}</span>` : ''}${v.teslimLink?.zaman ? `<span>Gönderildi: ${tarihYaz(v.teslimLink.zaman)}</span>` : ''}</div>
         <button class="btn" data-is="ppAc" data-pid="${esc(r.proje_id)}" data-no="${r.bolum_no ?? ''}" data-plan="${esc(r.id)}">Bu plan hakkında post prod'a yaz</button>
@@ -926,7 +928,29 @@ async function planDegistir(el, degisiklik, yazi) {
   ciz(true)
 }
 
+// 22.12 (Aytaç): post prod'un revizeleri notlarıyla (postprod_iz; yalnızca yönetim okur). Plan satırında "Post prod revizeleri" düğmesi.
+D.revler = {}
+function revizeListesi(r) {
+  if (!D.ben?.yonetim) return ''
+  const x = D.revler[r.id]
+  const dug = `<button class="btn kucuk" data-is="revizeler" data-plan="${esc(r.id)}">${x ? 'Post prod revizelerini gizle' : 'Post prod revizeleri'}</button>`
+  if (!x) return `<div>${dug}</div>`
+  if (x === 'yukleniyor') return `<div>${dug} <span class="kucuk soluk">yükleniyor…</span></div>`
+  if (x.hata) return `<div>${dug} <span class="kucuk soluk">Okunamadı: ${esc(x.hata)}</span></div>`
+  let n = 0
+  const satir = x.map((z) => z.tur === 'revize-geri-al' ? `<div class="kucuk soluk">${tarihYaz(z.zaman)} · ${esc(z.kim || '')} · revize geri alındı</div>`
+    : `<div class="not-kutu"><b>Revize ${++n}</b> <span class="kucuk soluk">${tarihYaz(z.zaman)} · ${esc(z.kim || '')} · ${z.kaynak === 'sheet' ? "sheet'ten" : 'post prod sayfasından'}${z.veri?.cizim ? ' · kareye çizimli' : ''}</span><div>${z.yeni ? esc(z.yeni) : '<span class="soluk">Not yazılmamış.</span>'}</div></div>`).reverse().join('')
+  return `<div>${dug}</div>${satir || '<div class="kucuk soluk">Post prod bu plan için revize istemedi.</div>'}`
+}
 const ISLER = {
+  revizeler: async (el) => {
+    const id = el.dataset.plan
+    if (D.revler[id]) { delete D.revler[id]; return ciz(true) }
+    D.revler[id] = 'yukleniyor'; ciz(true)
+    const q = await sb.from('postprod_iz').select('tur,zaman,kim,kaynak,yeni,veri').eq('plan_id', id).in('tur', ['revize', 'revize-geri-al']).order('zaman')
+    D.revler[id] = q.error ? { hata: q.error.message } : q.data || []
+    ciz(true)
+  },
   yeniBolumAc: () => { D.sekme = 'isler'; sakla('wp-sekme', 'isler'); D.isB = D.ppB || D.isB; D.planlar = null; ISLER.yeniForm({ dataset: { k: 'bolum' } }); window.scrollTo(0, 0); islerYukle().then(() => ciz(true)).catch(() => {}) },
   gorevProje: (el) => { D.gorevP = el.dataset.k; sakla('wp-gorev-proje', D.gorevP); ciz(true) },
   // 17.12: web'den teslim tarihi revize (Pipeline'daki teslimRevize ile aynı kayıt: eskisi hist'e)
