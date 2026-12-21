@@ -923,6 +923,8 @@ async function planDegistir(el, degisiklik, yazi) {
 }
 
 const ISLER = {
+  yeniBolumAc: () => { D.sekme = 'isler'; sakla('wp-sekme', 'isler'); D.isB = D.ppB || D.isB; D.planlar = null; ISLER.yeniForm({ dataset: { k: 'bolum' } }); window.scrollTo(0, 0); islerYukle().then(() => ciz(true)).catch(() => {}) },
+  gorevProje: (el) => { D.gorevP = el.dataset.k; sakla('wp-gorev-proje', D.gorevP); ciz(true) },
   // 17.12: web'den teslim tarihi revize (Pipeline'daki teslimRevize ile aynı kayıt: eskisi hist'e)
   ttAc: (el) => { D.ttAcik = el.dataset.k || null; for (const k of Object.keys(D.taslak)) if (k.startsWith('tt:')) delete D.taslak[k]; ciz(true) },
   ttKaydet: (el) => islem(async () => {
@@ -1135,8 +1137,6 @@ const ISLER = {
 }
 
 const DEGISIM = {
-  yeniBolumAc: () => { D.sekme = 'isler'; sakla('wp-sekme', 'isler'); D.isB = D.ppB || D.isB; D.planlar = null; ISLER.yeniForm({ dataset: { k: 'bolum' } }); window.scrollTo(0, 0); islerYukle().then(() => ciz(true)).catch(() => {}) },
-  gorevProje: (el) => { D.gorevP = el.dataset.k; sakla('wp-gorev-proje', D.gorevP); ciz(true) },
   ustProje: async (el) => {
     if (el.value === '__yeni') { D.sekme = 'isler'; sakla('wp-sekme', 'isler'); ISLER.yeniForm({ dataset: { k: 'proje' } }); return }
     if (D.sekme !== 'pp' && D.sekme !== 'benim') { D.sekme = 'isler'; sakla('wp-sekme', 'isler') }
