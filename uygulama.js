@@ -64,7 +64,7 @@ const D = {
   gorevler: null, gnPlanlar: [],
   saatler: null, panoPlan: new Map(), acilPlanlar: [],
   isP: al('wp-is-proje'), isB: al('wp-is-bolum'), isSuz: 'acik', planlar: null,
-  ppIstek: null, ppMesaj: [], ppNo: new Map(), ppSohbet: null, ppSohbetListe: [], ppHedef: null, ppSayi: 0,
+  ppIstek: null, ppMesaj: [], ppNo: new Map(), ppPlanBilgi: new Map(), ppSohbet: null, ppSohbetListe: [], ppHedef: null, ppSayi: 0,
   // 17.12: Post prod sekmesinde kim çevrimiçi + post prod sayfasının plan listesinin karşılığı
   kilitBitis: 0, satirAcik: new Set(), // 17.12: İşler'de iki adımlı güvenlik (kilit + satır onayı)
   ppCc: [], ppB: al('wp-pp-bolum'), ppSuz: al('wp-pp-suz') || 'hepsi', ppPlanlar: null,
@@ -356,8 +356,8 @@ async function ppYukle() {
   ])
   D.ppIstek = ist
   D.ppMesaj = msj
-  const ids = [...new Set([...ist, ...msj].map((x) => x.plan_id).filter((x) => x && !D.ppNo.has(x)))]
-  if (ids.length) for (const r of await sec(sb.from('planlar').select('id,no:veri->>no').in('id', ids))) D.ppNo.set(r.id, r.no)
+  const ids = [...new Set([...ist, ...msj].map((x) => x.plan_id).filter((x) => x && !D.ppPlanBilgi.has(x)))]
+  if (ids.length) for (const r of await sec(sb.from('planlar').select('id,no:veri->>no,aciklama:veri->>aciklama,durum:veri->>durum').in('id', ids))) { D.ppNo.set(r.id, r.no); D.ppPlanBilgi.set(r.id, { aciklama: r.aciklama || '', durum: r.durum || '' }) }
   if (D.ppSohbet) {
     const l = await sec(sb.from('musteri_mesajlari').select('*').eq('proje_id', D.ppSohbet).order('zaman', { ascending: false }).limit(300))
     D.ppSohbetListe = l.reverse()
@@ -653,6 +653,18 @@ function islerEkrani() {
 }
 
 // ===== YÖNETİM: Post prod =====
+function ppOrtakAciklama(i) {
+  if (i.tur === 'brief') {
+    const pb = D.ppPlanBilgi.get(i.plan_id) || {}
+    const v = i.veri || {}
+    const bitti = ['bitti', 'kontrolde', 'onay', 'teslim'].includes(pb.durum)
+    return `<div class="kucuk" style="margin:4px 0"><div><span class="soluk">Şimdiki açıklama:</span> ${pb.aciklama ? esc(pb.aciklama) : '<span class="soluk">(boş)</span>'}</div><div><span class="soluk">Post prod'un yazdığı:</span> <b>${esc(v.aciklama || '')}</b></div></div>
+      <div class="kucuk soluk">Bu plan üzerinde çalışılmaya başlandığı için açıklama kendiliğinden değişmedi; kararı sen veriyorsun. Kabul edersen açıklama değişir${bitti ? ', plan bittiği için revizeye döner' : ''} ve sorumluya bildirilir. Reddedersen plan olduğu gibi kalır.</div>`
+  }
+  if (i.tur === 'teslim-tarihi') return '<div class="kucuk soluk">Post prod teslim tarihini bizim tahminimizden erkene çekmek istiyor (ya da tahmin girilmemiş); kararı sen veriyorsun. Reddedersen tarih değişmez.</div>'
+  if (i.tur === 'acil') return '<div class="kucuk soluk">Post prod bu bölümde işaretleyebileceği acil sayısını aştı; kararı sen veriyorsun. Reddedersen plan acil olmaz.</div>'
+  return '<div class="kucuk soluk">Post prod\'un bu isteği senin kararını bekliyor. Reddedersen hiçbir şey değişmez.</div>'
+}
 function ppIstekYazi(i) {
   const pn = i.plan_id ? kisaNo(D.ppNo.get(i.plan_id)) : ''
   const v = i.veri || {}
@@ -660,7 +672,8 @@ function ppIstekYazi(i) {
     : i.tur === 'teslim-tarihi' ? `teslim tarihini ${tarihYaz(v.tarih)} yapmak istiyor`
     : i.tur === 'karar' ? `${pn} planını ${PP_KARAR[v.karar] || v.karar}${v.not ? `: “${v.not}”` : ''}`
     : i.tur === 'kalanlari-onayla' ? `kalan ${(v.planlar || []).length} planı onayladı`
-    : i.tur === 'link' ? `${v.tanitim ? 'tanıtım ' : ''}linki ekledi` : PP_TUR[i.tur] || i.tur
+    : i.tur === 'link' ? `${v.tanitim ? 'tanıtım ' : ''}linki ekledi`
+    : i.tur === 'brief' ? (i.plan_id ? `${pn} planının açıklamasını değiştirmek istiyor` : `${v.no || ''} planını eklemek istiyor: “${v.aciklama || ''}”`) : PP_TUR[i.tur] || i.tur
 }
 // ---- 17.12: post prod sayfasının karşılığı ----
 // Post prod'un gördüğü durum (sunucudaki musteri_durum + sayfanın gorunenDurum'u ile aynı kural)
@@ -753,7 +766,7 @@ function ppEkrani() {
     const kilit = tarihIstegi && !D.ben.tamYetki
     return `<div class="plan ${i.tur === 'acil' ? 'acil' : ''}"><div class="bas"><span class="proje">${esc(etiket(i.proje_id, i.bolum_no))}</span><span class="kucuk soluk">${tarihYaz(i.zaman)}</span></div>
       <div><b>${esc(i.ad || i.eposta)}</b> ${esc(ppIstekYazi(i))}</div>
-      <div class="kucuk soluk">Post prod'un sınırının üstünde; sizin kararınız bekleniyor.</div>
+      ${ppOrtakAciklama(i)}
       <label class="alan" style="margin:4px 0 0"><span>Karşı öneri / not</span><input type="text" maxlength="1000" data-taslak="ko:${i.id}" value="${esc(taslak('ko:' + i.id))}"></label>
       <div class="iki"><button class="btn iyi" data-is="ppCevap" data-tur="kabul" data-id="${i.id}" ${kilit ? 'disabled' : ''}>Kabul et</button><button class="btn kotu" data-is="ppCevap" data-tur="red" data-id="${i.id}">Reddet</button></div>
       <button class="btn" data-is="ppCevap" data-tur="karsi" data-id="${i.id}">Karşı öneri gönder</button>
