@@ -308,14 +308,22 @@ async function benimYukle() {
 
 async function panoYukle() {
   const once = new Date(Date.now() - 1.5 * GUN).toISOString()
-  const [s, acil] = await Promise.all([
+  const [s, acil, ipt] = await Promise.all([
     sec(sb.from('saatler').select('id,kisi,veri').is('veri->>bit', null).gte('guncelleme', once)),
-    sec(sb.from('planlar').select('id,proje_id,bolum_no,veri').eq('veri->>acil', 'true'))
+    sec(sb.from('planlar').select('id,proje_id,bolum_no,veri').eq('veri->>acil', 'true')),
+    sec(sb.from('planlar').select('id,proje_id,bolum_no,no:veri->>no,aciklama:veri->>aciklama,karar:veri->karar,sonDegisim:veri->sonDegisim').eq('veri->>durum', 'iptal'))
   ])
   D.saatler = s.map((r) => ({ ...r.veri, id: r.id, kisi: r.kisi }))
   const ids = [...new Set(D.saatler.map((x) => x.planId).filter(Boolean))]
   const pl = ids.length ? await sec(sb.from('planlar').select('id,proje_id,bolum_no,veri').in('id', ids)) : []
   D.panoPlan = new Map(pl.map((r) => [r.id, r]))
+  // 26.12 (Aytaç): iptal edilen planlar Pano'da; teslim edilmiş bölümlerinki görünmez, en son iptal edilen üstte
+  D.iptalPlanlar = ipt.filter((r) => { const p = projeBul(r.proje_id); return p && !(p.bolumler || []).some((b) => ayniBolum(b.no, r.bolum_no) && b.durum === 'teslim') })
+    .map((r) => {
+      const k = ['iptal', 'is-kalmadi'].includes(r.karar?.tur) ? r.karar : null
+      const d = !k && (r.sonDegisim?.alanlar || []).includes('durum') ? r.sonDegisim : null
+      return { ...r, isKalmadi: k?.tur === 'is-kalmadi', neden: k?.neden || '', kisi: (k || d)?.kisi || null, zaman: (k || d)?.zaman || '' }
+    }).sort((a, b) => String(b.zaman).localeCompare(String(a.zaman)) || noSirasi(a, b))
   D.acilPlanlar = acil.filter((r) => !BITMIS.includes(r.veri.durum) && projeBul(r.proje_id)).sort(noSirasi)
 }
 
@@ -515,6 +523,11 @@ function panoEkrani() {
   h += `<section class="kart"><h2>Acil planlar</h2>${D.acilPlanlar.length ? `<div class="liste">${D.acilPlanlar.map((r) => `
     <div class="plan acil" data-is="planaGit" data-pid="${esc(r.proje_id)}" data-no="${r.bolum_no ?? ''}" data-plan="${esc(r.id)}" style="cursor:pointer"><div class="bas"><span class="acil-yazi">ACİL</span><span class="no">${esc(kisaNo(r.veri.no))}</span><span class="proje">${esc(projeBolum(projeBul(r.proje_id), r.bolum_no))}</span>${durumRozet(r.veri.durum)}</div>
       <div class="aciklama">${esc(r.veri.aciklama || '')}</div><div class="alt"><span>Sorumlu: ${renkliAd(r.veri.sorumlular?.[0])}</span></div></div>`).join('')}</div>` : '<div class="bos">Acil plan yok.</div>'}</section>`
+
+  const ipt = D.iptalPlanlar || []
+  h += `<details class="kart iptaller" data-ac="iptaller" ${D.acik.has('iptaller') ? 'open' : ''}><summary><h2>İptal edilen planlar <span class="soluk">(${ipt.length})</span></h2></summary>
+    <p class="kucuk soluk">Teslim edilmemiş bölümlerdekiler, en son iptal edilen üstte. İptal etmek ve geri almak Pipeline'da yapılır.</p>
+    ${ipt.length ? `<div class="liste">${ipt.map((r) => `<button class="gelen yeni sade" data-is="planaGit" data-pid="${esc(r.proje_id)}" data-no="${r.bolum_no ?? ''}" data-plan="${esc(r.id)}"><span class="yer">${esc(projeBolum(projeBul(r.proje_id), r.bolum_no))} · ${esc(kisaNo(r.no))}</span><span class="z">${r.zaman ? tarihYaz(r.zaman) : ''}</span><span class="m">${esc(r.aciklama || '')}</span><span class="kim"><span class="durum ${r.isKalmadi ? 'd-kontrolde' : 'd-revize'}">${r.isKalmadi ? 'İş kalmadı' : 'İptal'}</span>${r.kisi ? esc(kisiAd(r.kisi)) : 'Kim iptal etti kayıtlı değil'}</span><span class="m">${r.neden ? `<b>Neden:</b> ${esc(r.neden)}` : '<span class="soluk">Neden yazılmamış.</span>'}</span></button>`).join('')}</div>` : '<div class="bos">İptal edilen plan yok.</div>'}</details>`
   return h
 }
 
